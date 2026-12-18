@@ -177,7 +177,7 @@
       <span class="pill" title="Streak">${flameSvg(20, s > 0)} ${s}</span>
       <span class="pill" title="Streak freezes">${iceSvg()} ${k.freezes}</span>
       <button class="pill" data-go="boxes" title="Mystery boxes">${giftSvg(22)} ${k.boxes}</button>
-      <button class="pill" data-act="logout" title="Switch player">${avatar(k, 30)} ${esc(k.name)}</button>
+      <button class="pill" data-act="logout" title="${Store.mode === 'firebase' ? 'Log out' : 'Switch player'}">${avatar(k, 30)} ${esc(k.name)}${Store.mode === 'firebase' ? ' · Log out' : ''}</button>
     </div></header>${Store.mode === 'local' ? '<div class="banner">Progress is saved on this device. Use the backup code in the parent area to move to another device.</div>' : ''}`;
   }
   const cityLogo = () => `<svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="26" width="18" height="32" fill="#ffd23f" stroke="#1d2b4f" stroke-width="3"/><rect x="26" y="10" width="16" height="48" fill="#fff" stroke="#1d2b4f" stroke-width="3"/><rect x="44" y="30" width="14" height="28" fill="#ff5d5d" stroke="#1d2b4f" stroke-width="3"/></svg>`;
@@ -214,6 +214,7 @@
         <button class="subject arc" data-go="arcade">${joySvg()}<div><h3>Arcade</h3><p>Sudoku, shopping, spot the difference and more</p></div><span class="num">Play</span></button>
         <p class="goal">Daily goal: finish all 13 Math questions and ${goalE} English part${goalE > 1 ? 's' : ''}. ${isDone(k, t) ? '<span class="badge done">Done today</span>' : ''}</p>
         <div class="week">${week.map((d) => `<div class="day ${isDone(k, d) ? 'done' : isFrozen(k, d) ? 'frozen' : ''} ${isWeekend(d) ? 'rest' : ''} ${d === t ? 'today' : ''}">${DAYS[weekday(d)]}<small>${isDone(k, d) ? 'done' : isFrozen(k, d) ? 'frozen' : isWeekend(d) ? 'rest' : d === t ? 'today' : ''}</small></div>`).join('')}</div>
+        ${Store.mode === 'firebase' ? '<button class="back" data-act="parent">Parent area (grown-ups only)</button>' : ''}
         <p class="goal">${flameSvg(18, s > 0)} ${s} school day streak. Weekends never break it. ${S.settings.boxEvery - (s % S.settings.boxEvery)} more for a mystery box.</p>
       </section></div></main>`;
   };
@@ -408,11 +409,11 @@
         <div class="formgrid" style="margin-top:10px">
           <label>Name<input data-kf="name" data-id="${esc(k._id)}" value="${esc(k.name)}" maxlength="20"></label>
           <label>Challenge level<select data-kf="challenge" data-id="${esc(k._id)}">${[[1, 'Standard'], [2, 'Challenging (exam style)'], [3, 'Advanced (top of class / GEP style)']].map(([v, n]) => `<option value="${v}" ${(k.challenge || 2) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-          <label>Login PIN (4 digits, leave empty for none)<input data-kf="pin" data-id="${esc(k._id)}" value="${esc(k.pin || '')}" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label>
+          ${Store.mode === 'firebase' ? '' : `<label>Login PIN (4 digits, leave empty for none)<input data-kf="pin" data-id="${esc(k._id)}" value="${esc(k.pin || '')}" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label>`}
           <p>${coinSvg()} ${k.coins} points · ${iceSvg()} ${k.freezes} freezes · ${giftSvg(18)} ${k.boxes} boxes</p>
           <div class="row"><button class="btn ghost" data-give="coins:${esc(k._id)}">Give 100 points</button><button class="btn ghost" data-give="freeze:${esc(k._id)}">Give a freeze</button><button class="btn ghost" data-give="box:${esc(k._id)}">Give a box</button></div>
-          <button class="btn ghost" data-delkid="${esc(k._id)}" style="color:var(--bad)">Delete ${esc(k.name)}</button></div></div>`).join('')}
-        <button class="card comp" data-act="addkid" style="place-content:center;text-align:center"><h3>+ Add a child</h3></button></div>`;
+          ${Store.mode === 'firebase' ? '' : `<button class="btn ghost" data-delkid="${esc(k._id)}" style="color:var(--bad)">Delete ${esc(k.name)}</button>`}</div></div>`).join('')}
+        ${Store.mode === 'firebase' ? '' : '<button class="card comp" data-act="addkid" style="place-content:center;text-align:center"><h3>+ Add a child</h3></button>'}</div>`;
     } else if (!pk) {
       body = '<p>Add a child first.</p>';
     } else if (S.ptab === 'topics') {
@@ -441,7 +442,7 @@
         <label>Price of a streak freeze in the shop<select data-set="freezeCost">${[100, 150, 250, 400].map((n) => `<option ${st.freezeCost === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         ${Store.mode === 'firebase' ? '' : `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-set="useClaude" ${st.useClaude ? 'checked' : ''} style="min-height:0;width:24px;height:24px"> Ask Claude for brand-new English questions each day (the built-in question bank is used if this is off or Claude is unavailable)</label>`}
         <button class="btn ghost" data-act="changepin">Change parent PIN</button>
-        ${Store.mode === 'firebase' ? `<button class="btn ghost" data-act="fbsignout">Sign this device out of the family account</button>` : ''}
+        ${Store.mode === 'firebase' ? `<h3 style="margin-top:12px">Change ${esc((S.kids[0] || {}).name || '')}'s password</h3><label>New password<input id="np1" type="password" autocomplete="new-password"></label><label>Type it again<input id="np2" type="password" autocomplete="new-password"></label><button class="btn ghost" data-act="fbpass">Change password</button>` : ''}
         <h3 style="margin-top:12px">Move to another device</h3>
         <p class="hint">${Store.mode === 'local' ? 'Progress is saved on this device. ' : ''}Copy the backup code here, then paste it on the other device and tap Restore. It carries every child's points, city, streak and your settings.</p>
         <textarea id="backupcode" rows="3" style="width:100%;font:14px monospace;border-radius:12px;border:2px solid var(--line);padding:8px;background:var(--card);color:var(--ink)" placeholder="Backup code"></textarea>
@@ -571,8 +572,8 @@
     switch (d.act) {
       case 'addkid': return needParent(addKidFlow);
       case 'parent': return needParent(async () => { await refreshKids(); go('parent'); });
-      case 'leaveparent': await Store.flushAll(); await refreshKids(); S.kid = null; return go('login');
-      case 'logout': await Store.flushAll(); await refreshKids(); S.kid = null; return go('login');
+      case 'leaveparent': await Store.flushAll(); await refreshKids(); if (Store.mode === 'firebase') return enterKid(S.kids[0]._id); S.kid = null; return go('login');
+      case 'logout': await Store.flushAll(); if (Store.mode === 'firebase') { await Store.auth.signOut(); Store.uid = null; S.kid = null; S.kids = []; S.authTab = 'in'; return go('signin'); } await refreshKids(); S.kid = null; return go('login');
       case 'openbox': return openBox();
       case 'buyfreeze': if (S.kid.coins >= S.settings.freezeCost && S.kid.freezes < 3) { S.kid.coins -= S.settings.freezeCost; S.kid.freezes++; saveKid(); rerenderCity(); } return;
       case 'expand': {
@@ -610,6 +611,13 @@
           await Store.flushAll(); await refreshKids();
           flashParent(`Restored ${data.kids.length} child${data.kids.length === 1 ? '' : 'ren'}.`);
         } catch (err) { flashParent('That backup code did not work. Check you pasted all of it.'); }
+        return;
+      }
+      case 'fbpass': {
+        const a = document.getElementById('np1').value, b2 = document.getElementById('np2').value;
+        if (a.length < 6) return flashParent('The new password needs at least 6 characters.');
+        if (a !== b2) return flashParent('The two passwords are not the same.');
+        try { await Store.auth.currentUser.updatePassword(a); flashParent('Password changed.'); } catch (err) { flashParent(FB_ERRORS[err && err.code] || 'Could not change the password.'); }
         return;
       }
       case 'fbsignout': await Store.flushAll(); await Store.auth.signOut(); Store.uid = null; S.kid = null; S.kids = []; return go('signin');
@@ -656,48 +664,82 @@
   async function loadFamily() {
     try { S.settings = Object.assign({}, DEFAULT_SETTINGS, (await Store.get('family/settings')) || {}); } catch (e) { S.settings = Object.assign({}, DEFAULT_SETTINGS); }
     await refreshKids();
+    if (Store.mode === 'firebase') {
+      // One account = one child. Make their profile on first log-in, then go straight in.
+      if (!S.kids.length) {
+        const u = Store.auth.currentUser;
+        const name = S.pendingName || (u && u.displayName) || ((u && u.email) || 'Player').split('@')[0];
+        const k = Object.assign(newKid(name, 'P3', COLORS[Math.floor(Math.random() * COLORS.length)], ''), { _id: 'me' });
+        S.kids = [k];
+        Store.save(kidPath('me'), stripId(k), 0); await Store.flushAll();
+      }
+      S.pendingName = null;
+      return enterKid(S.kids[0]._id);
+    }
     S.view = 'login'; render();
   }
 
-  // ---------- Firebase family sign-in ----------
+  // ---------- Firebase: each child logs in with their own username and password ----------
+  const USER_RE = /^[a-z0-9_]{3,20}$/;
+  const toEmail = (u) => u.trim().toLowerCase() + '@cityblaze.app';
   const FB_ERRORS = {
-    'auth/invalid-email': 'That email address does not look right.',
-    'auth/missing-password': 'Please type the password.',
-    'auth/weak-password': 'Please use a password with at least 6 characters.',
-    'auth/email-already-in-use': 'There is already a family account with this email. Sign in instead.',
-    'auth/invalid-credential': 'The email or password is not right.',
-    'auth/wrong-password': 'The email or password is not right.',
-    'auth/user-not-found': 'There is no family account with this email yet. Tap Create family account.',
+    'auth/invalid-email': 'Usernames can only use letters, numbers and _ .',
+    'auth/missing-password': 'Please type your password.',
+    'auth/weak-password': 'Your password needs at least 6 characters.',
+    'auth/email-already-in-use': 'That username is taken. Try another one.',
+    'auth/invalid-credential': 'The username or password is not right.',
+    'auth/wrong-password': 'The username or password is not right.',
+    'auth/user-not-found': 'There is no player with that username. Tap "New player? Sign up".',
     'auth/too-many-requests': 'Too many tries. Please wait a few minutes and try again.',
     'auth/network-request-failed': 'No internet connection. Check the Wi-Fi and try again.',
-    'auth/operation-not-allowed': 'Email sign-in is not switched on in Firebase yet (see setup step 3).',
+    'auth/operation-not-allowed': 'Email/Password sign-in is not switched on in Firebase yet.',
+    'auth/requires-recent-login': 'Please log out and log in again, then change the password.',
   };
-  screens.signin = () => `<div class="login"><h1>City Blaze</h1><p class="sub">Learn every day. Earn points. Build your own city.</p>
+  S.authTab = 'in';
+  screens.signin = () => {
+    const up = S.authTab === 'up';
+    return `<div class="login"><h1>City Blaze</h1><p class="sub">Learn every day. Earn points. Build your own city.</p>
     <form id="fbform" class="card" style="max-width:420px;margin:10px auto;width:calc(100% - 32px)" novalidate>
-      <h2>Family sign in</h2><p class="hint">A grown-up signs in once on each device. Then each child picks their own profile.</p>
+      <div class="tabs"><button type="button" class="chip ${up ? '' : 'on'}" data-fb="tabin">Log in</button><button type="button" class="chip ${up ? 'on' : ''}" data-fb="tabup">New player? Sign up</button></div>
+      <h2>${up ? 'Create your account' : 'Welcome back!'}</h2>
       <div class="formgrid">
-        <label>Email<input id="fbemail" type="email" autocomplete="username" required></label>
-        <label>Password<input id="fbpass" type="password" autocomplete="current-password" required></label>
+        ${up ? '<label>Your name (shown in your city)<input id="fbname" maxlength="20" autocomplete="off"></label>' : ''}
+        <label>Username<input id="fbuser" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="${up ? 'e.g. zoe_tan' : ''}"></label>
+        <label>Password<input id="fbpass" type="password" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
+        ${up ? '<label>Type the password again<input id="fbpass2" type="password" autocomplete="new-password"></label><p class="hint">Use at least 6 characters. Ask a grown-up to write down your username and password.</p>' : ''}
         <p class="msg" id="fbmsg" style="color:var(--bad)"></p>
-        <button class="btn" type="submit" data-fb="in">Sign in</button>
-        <button class="btn ghost" type="button" data-fb="new">Create family account</button>
-        <button class="back" type="button" data-fb="reset">Forgot password?</button>
+        <button class="btn big" type="submit">${up ? 'Create my account' : 'Log in'}</button>
+        ${up ? '' : '<p class="hint">Forgot your password? Ask a grown-up to help.</p>'}
       </div></form></div>`;
-  screens.setup = () => `<div class="login"><h1>City Blaze</h1><div class="card" style="max-width:520px;margin:10px auto;width:calc(100% - 32px)"><h2>Almost ready</h2><p>Paste your Firebase settings into <b>firebase-config.js</b> and upload the site again. The setup steps explain where to find them.</p></div></div>`;
-  async function fbAction(kind) {
-    const email = (document.getElementById('fbemail') || {}).value || '', pass = (document.getElementById('fbpass') || {}).value || '';
+  };
+  screens.setup = () => `<div class="login"><h1>City Blaze</h1><div class="card" style="max-width:520px;margin:10px auto;width:calc(100% - 32px)"><h2>Almost ready</h2><p>Paste your Firebase settings into <b>firebase-config.js</b> and upload the site again.</p></div></div>`;
+  async function fbSubmit() {
+    const v = (id) => ((document.getElementById(id) || {}).value || '');
     const msg = document.getElementById('fbmsg');
-    const say = (t, ok) => { if (msg) { msg.textContent = t; msg.style.color = ok ? 'var(--ok)' : 'var(--bad)'; } };
+    const say = (t) => { if (msg) msg.textContent = t; };
+    const user = v('fbuser').trim().toLowerCase(), pass = v('fbpass');
+    if (!USER_RE.test(user)) return say('Usernames need 3 to 20 letters or numbers (you can also use _ ).');
+    if (pass.length < 6) return say('Your password needs at least 6 characters.');
     try {
-      if (kind === 'in') await Store.auth.signInWithEmailAndPassword(email.trim(), pass);
-      else if (kind === 'new') await Store.auth.createUserWithEmailAndPassword(email.trim(), pass);
-      else { if (!email.trim()) return say('Type your email first, then tap Forgot password.'); await Store.auth.sendPasswordResetEmail(email.trim()); return say('We sent a reset link to your email.', true); }
+      if (S.authTab === 'up') {
+        const name = v('fbname').trim();
+        if (!name) return say('Please type your name.');
+        if (pass !== v('fbpass2')) return say('The two passwords are not the same.');
+        S.pendingName = name;
+        const cred = await Store.auth.createUserWithEmailAndPassword(toEmail(user), pass);
+        try { await cred.user.updateProfile({ displayName: name }); } catch (e) { }
+      } else {
+        await Store.auth.signInWithEmailAndPassword(toEmail(user), pass);
+      }
       Store.uid = Store.auth.currentUser.uid;
       await loadFamily();
     } catch (e) { say(FB_ERRORS[e && e.code] || ('Something went wrong: ' + ((e && e.message) || e))); }
   }
-  document.addEventListener('submit', (e) => { if (e.target.id === 'fbform') { e.preventDefault(); fbAction('in'); } });
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-fb]'); if (b && b.dataset.fb !== 'in') { e.preventDefault(); fbAction(b.dataset.fb); } });
+  document.addEventListener('submit', (e) => { if (e.target.id === 'fbform') { e.preventDefault(); fbSubmit(); } });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fb]'); if (!b) return;
+    e.preventDefault(); S.authTab = b.dataset.fb === 'tabup' ? 'up' : 'in'; render();
+  });
 
   (async function boot() {
     const mode = await Store.init(12000);
