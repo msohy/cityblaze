@@ -30,6 +30,9 @@
     k.level = 'P2';
     if (k.plan) for (const w of Object.keys(k.plan)) if (Array.isArray(k.plan[w])) k.plan[w] = k.plan[w].filter((t) => t !== 'mul3');
     if (!k.city || !Array.isArray(k.city.tiles)) k.city = City.newCity();
+    if (City.migrate) {
+      for (const id of City.migrate(k.city)) { const it = City.BY[id]; if (!it) continue; if (it.cat === 'special') { k.inventory = k.inventory || {}; k.inventory[id] = (k.inventory[id] || 0) + 1; } else k.coins += it.cost; }
+    }
     return k;
   }
   const kidPath = (id) => 'kids/' + id;
@@ -316,10 +319,10 @@
         <button class="chip ${T.mode === 'look' ? 'on' : ''}" data-tool="look">Look</button>
         <button class="chip ${T.mode === 'build' ? 'on' : ''}" data-tool="build">Build</button>
         <button class="chip ${T.mode === 'remove' ? 'on' : ''}" data-tool="remove">Remove (get half back)</button>
-        ${T.mode === 'build' && sel && !sel.vehicle && sel.id !== 'road' ? `<button class="chip on" data-act="rotate" title="Turn the building (or press R)">↻ Turn 90° (${(T.rot || 0) * 90}°)</button>` : ''}
+        ${T.mode === 'build' && sel && !sel.vehicle && sel.id !== 'road' ? `<button class="chip on" data-act="rotate" title="Turn the building (or press R)">↻ Turn it (${T.rot ? 'turned' : 'normal'})</button>` : ''}
         <span class="spacer"></span><button class="chip" data-act="expand">Bigger land · ${expandCost} pts</button></div>
         <div class="map" id="map">${City.citySvg(k.city, { grid: T.mode !== 'look' })}</div>
-        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel && sel.vehicle ? `Tap anywhere on the map to buy a ${esc(sel.name.toLowerCase())} for ${sel.cost} points. It will drive around your city, and on your roads once you build them.` : T.mode === 'build' && sel ? `Tap where the top-left square should go to build: ${esc(sel.name)}${City.shapeOf(sel.id).length > 1 ? ` (${City.shapeOf(sel.id).length} squares)` : ''}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'remove' ? 'Tap a building to remove it.' : 'Pick something from the shop, then tap the map.'}</p></section>
+        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel && sel.vehicle ? `Tap anywhere on the map to buy a ${esc(sel.name.toLowerCase())} for ${sel.cost} points. It will drive around your city, and on your roads once you build them.` : T.mode === 'build' && sel ? `Tap the square for the building's back corner (the top point of the diamond) to build: ${esc(sel.name)}${City.shapeOf(sel.id).length > 1 ? ` (${City.shapeOf(sel.id).length} squares)` : ''}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'remove' ? 'Tap a building to remove it.' : 'Pick something from the shop, then tap the map.'}</p></section>
       <aside class="shop"><h3>Shop</h3><div class="cats">${City.CATS.map(([id, n]) => `<button class="chip ${T.cat === id ? 'on' : ''}" data-cat="${id}">${n}</button>`).join('')}</div>
         ${T.cat === 'special' ? '<p class="hint">Special buildings come from mystery boxes.</p>' : ''}
         ${T.cat === 'vehicles' ? `<p class="hint">Vehicles drive around your city by themselves. Build roads and they will drive on them.</p>${(k.city.vehicles || []).length ? `<div class="topics">${[...new Set(k.city.vehicles)].map((v) => `<button class="chip" data-sellv="${v}">Sell a ${esc(City.BY[v].name.toLowerCase())} (you have ${k.city.vehicles.filter((x) => x === v).length})</button>`).join('')}</div>` : ''}` : ''}
@@ -335,12 +338,12 @@
       if ((k.city.vehicles || []).length >= 25) return flash('Your city has 25 vehicles already. That is the most it can hold.');
       if (k.coins < it.cost) return flash('Not enough points yet. Answer more questions!');
       k.coins -= it.cost; k.city.vehicles = (k.city.vehicles || []).concat([it.id]);
-      City._spawn = [(i % k.city.w) * 64 + 32, Math.floor(i / k.city.w) * 64 + 32];
+      City._spawn = [i % k.city.w, Math.floor(i / k.city.w)];
       saveKid(); rerenderCity(); flash(`Your ${it.name.toLowerCase()} is on its way!`); return;
     }
     if (T.mode === 'build' && T.item) {
       const it = City.BY[T.item], n = City.shapeOf(it.id).length, rot = it.id === 'road' ? 0 : T.rot || 0;
-      if (!City.fits(k.city, it.id, i, rot)) return flash(n > 1 ? `${it.name} needs ${n} empty squares in this shape. Tap where its top-left square should go.` : 'That square is taken. Pick an empty one.');
+      if (!City.fits(k.city, it.id, i, rot)) return flash(n > 1 ? `${it.name} needs ${n} empty squares in this shape. Tap where its back (top) corner should go.` : 'That square is taken. Pick an empty one.');
       if (it.cat === 'special') { if (!(k.inventory[it.id] > 0)) return flash('You have none of these left.'); k.inventory[it.id]--; }
       else { if (k.coins < it.cost) return flash('Not enough points yet. Answer more questions!'); k.coins -= it.cost; }
       City.place(k.city, it.id, i, rot); saveKid(); rerenderCity();
@@ -354,15 +357,16 @@
   // Show where the chosen building would go.
   function cityGhost(e) {
     const T = S.cityTool; if (S.view !== 'city' || T.mode !== 'build' || !T.item) return;
-    const cell = e.target.closest && e.target.closest('rect.cell'); const g = document.getElementById('ghost'); if (!g) return;
-    if (!cell) { g.innerHTML = ''; return; }
+    const cell = e.target.closest && e.target.closest('.cell'); const g = document.getElementById('ghost'); if (!g) return;
+    if (!cell) { g.innerHTML = ''; g.__last = ''; return; }
     if (City.BY[T.item].vehicle) { g.innerHTML = ''; return; }
-    const k = S.kid, i = +cell.dataset.i, rot = T.item === 'road' ? 0 : T.rot || 0, ok = City.fits(k.city, T.item, i, rot);
-    g.innerHTML = City.cellsOf(k.city, T.item, i, rot).filter((j) => j >= 0 && j < k.city.tiles.length).map((j) => `<rect x="${(j % k.city.w) * 64 + 3}" y="${Math.floor(j / k.city.w) * 64 + 3}" width="58" height="58" rx="8" fill="${ok ? 'rgba(63,174,79,.45)' : 'rgba(255,93,93,.45)'}" stroke="${ok ? '#1e7a35' : '#b52a22'}" stroke-width="3"/>`).join('');
+    const k = S.kid, i = +cell.dataset.i, rot = T.item === 'road' ? 0 : T.rot || 0;
+    if (g.__last === T.item + i + rot) return; g.__last = T.item + i + rot;
+    g.innerHTML = City.ghost(k.city, T.item, i, rot);
   }
   $app.addEventListener('pointermove', cityGhost);
-  document.addEventListener('keydown', (e) => { if (S.view === 'city' && (e.key === 'r' || e.key === 'R') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && S.cityTool.item) { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 4; rerenderCity(); } });
-  $app.addEventListener('pointerleave', () => { const g = document.getElementById('ghost'); if (g) g.innerHTML = ''; });
+  document.addEventListener('keydown', (e) => { if (S.view === 'city' && (e.key === 'r' || e.key === 'R') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && S.cityTool.item) { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 2; rerenderCity(); } });
+  $app.addEventListener('pointerleave', () => { const g = document.getElementById('ghost'); if (g) { g.innerHTML = ''; g.__last = ''; } });
   function flash(t) { const el = document.getElementById('selinfo'); if (el) el.textContent = t; }
   function rerenderCity() { const sx = (document.getElementById('map') || {}).scrollLeft; render(); const m = document.getElementById('map'); if (m && sx) m.scrollLeft = sx; }
 
@@ -581,7 +585,7 @@
     if (d.item) { if (S.cityTool.item !== d.item) S.cityTool.rot = 0; S.cityTool.item = d.item; S.cityTool.mode = 'build'; return rerenderCity(); }
     if (d.ptab) { S.ptab = d.ptab; return render(); }
     if (d.sellv && S.view === 'city') { const v = S.kid.city.vehicles || [], j = v.lastIndexOf(d.sellv); if (j >= 0) { v.splice(j, 1); S.kid.coins += Math.floor(City.BY[d.sellv].cost / 2); saveKid(); } return rerenderCity(); }
-    if (d.act === 'rotate') { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 4; rerenderCity(); return; }
+    if (d.act === 'rotate') { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 2; rerenderCity(); return; }
     if (d.agame) { const a = (S.settings.arcadeGames || []).slice(), j = a.indexOf(d.agame); if (j >= 0) a.splice(j, 1); else a.push(d.agame); S.settings.arcadeGames = a; saveSettings(); return render(); }
     if (d.act === 'agameclear') { S.settings.arcadeGames = []; saveSettings(); return render(); }
     if (d.pkid) { S.pkid = d.pkid; return render(); }

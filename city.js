@@ -119,9 +119,8 @@
   const shapeOf = (id) => SHAPES[id] || [[0, 0]];
   // Turn a shape clockwise r times; cells stay in the same order, so the first cell is always the anchor.
   function rotCells(id, r) {
-    let c = shapeOf(id).map((p) => p.slice());
-    for (let k = 0; k < (r || 0) % 4; k++) { const h = Math.max(...c.map((p) => p[1])) + 1; c = c.map(([x, y]) => [h - 1 - y, x]); }
-    return c;
+    const c = shapeOf(id).map((p) => p.slice());
+    return (r || 0) % 2 ? c.map(([x, y]) => [y, x]) : c;
   }
   function rotTransform(id, r) {
     const { w, h } = sizeOf(id), W = w * 64, H = h * 64;
