@@ -315,29 +315,39 @@
         <button class="chip ${T.mode === 'remove' ? 'on' : ''}" data-tool="remove">Remove (get half back)</button>
         <span class="spacer"></span><button class="chip" data-act="expand">Bigger land · ${expandCost} pts</button></div>
         <div class="map" id="map">${City.citySvg(k.city, { grid: T.mode !== 'look' })}</div>
-        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel ? `Tap an empty square to build: ${esc(sel.name)}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'remove' ? 'Tap a building to remove it.' : 'Pick something from the shop, then tap the map.'}</p></section>
+        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel ? `Tap where the top-left square should go to build: ${esc(sel.name)}${City.shapeOf(sel.id).length > 1 ? ` (${City.shapeOf(sel.id).length} squares)` : ''}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'remove' ? 'Tap a building to remove it.' : 'Pick something from the shop, then tap the map.'}</p></section>
       <aside class="shop"><h3>Shop</h3><div class="cats">${City.CATS.map(([id, n]) => `<button class="chip ${T.cat === id ? 'on' : ''}" data-cat="${id}">${n}</button>`).join('')}</div>
         ${T.cat === 'special' ? '<p class="hint">Special buildings come from mystery boxes.</p>' : ''}
-        <div class="items">${items.map((it) => { const have = inv[it.id] || 0; const can = it.cat === 'special' ? have > 0 : k.coins >= it.cost; return `<button class="item ${T.item === it.id ? 'on' : ''}" data-item="${it.id}" ${can ? '' : 'disabled'}>${City.icon(it.id, 52)}${esc(it.name)}<small>${it.cat === 'special' ? `have ${have}` : `${it.cost} pts`}</small></button>`; }).join('')}</div>
+        <div class="items">${items.map((it) => { const have = inv[it.id] || 0; const can = it.cat === 'special' ? have > 0 : k.coins >= it.cost; return `<button class="item ${T.item === it.id ? 'on' : ''}" data-item="${it.id}" ${can ? '' : 'disabled'}>${City.icon(it.id, 52)}${esc(it.name)}<small>${it.cat === 'special' ? `have ${have}` : `${it.cost} pts`}${City.shapeOf(it.id).length > 1 ? ` · ${City.shapeOf(it.id).length} squares` : ''}</small></button>`; }).join('')}</div>
         <h3 style="margin-top:14px">Streak freeze</h3><p class="hint">Keeps your streak safe if you miss a school day. You can hold up to 3.</p>
         <button class="btn ghost" data-act="buyfreeze" ${k.coins >= S.settings.freezeCost && k.freezes < 3 ? '' : 'disabled'}>${iceSvg(18)} Buy a freeze · ${S.settings.freezeCost} pts</button>
       </aside></div></main>`;
   };
   function cityTap(i) {
-    const k = S.kid, T = S.cityTool, cur = k.city.tiles[i];
+    const k = S.kid, T = S.cityTool, a = City.anchorOf(k.city, i), cur = a >= 0 ? k.city.tiles[a] : '';
     if (T.mode === 'build' && T.item) {
-      if (cur) return flash('That square is taken. Pick an empty one.');
-      const it = City.BY[T.item];
+      const it = City.BY[T.item], n = City.shapeOf(it.id).length;
+      if (!City.fits(k.city, it.id, i)) return flash(n > 1 ? `${it.name} needs ${n} empty squares in this shape. Tap where its top-left square should go.` : 'That square is taken. Pick an empty one.');
       if (it.cat === 'special') { if (!(k.inventory[it.id] > 0)) return flash('You have none of these left.'); k.inventory[it.id]--; }
       else { if (k.coins < it.cost) return flash('Not enough points yet. Answer more questions!'); k.coins -= it.cost; }
-      k.city.tiles[i] = it.id; saveKid(); rerenderCity();
+      City.place(k.city, it.id, i); saveKid(); rerenderCity();
       if (it.cat === 'special' && !(k.inventory[it.id] > 0)) { T.item = null; rerenderCity(); }
     } else if (T.mode === 'remove' && cur) {
-      const it = City.BY[cur];
-      if (it.cat === 'special') k.inventory[it.id] = (k.inventory[it.id] || 0) + 1; else k.coins += Math.floor(it.cost / 2);
-      k.city.tiles[i] = ''; saveKid(); rerenderCity();
-    } else if (cur) flash(City.BY[cur].name);
+      const id = City.removeAt(k.city, i), it = City.BY[id];
+      if (it) { if (it.cat === 'special') k.inventory[it.id] = (k.inventory[it.id] || 0) + 1; else k.coins += Math.floor(it.cost / 2); }
+      saveKid(); rerenderCity();
+    } else if (cur && City.BY[cur]) flash(City.BY[cur].name);
   }
+  // Show where the chosen building would go.
+  function cityGhost(e) {
+    const T = S.cityTool; if (S.view !== 'city' || T.mode !== 'build' || !T.item) return;
+    const cell = e.target.closest && e.target.closest('rect.cell'); const g = document.getElementById('ghost'); if (!g) return;
+    if (!cell) { g.innerHTML = ''; return; }
+    const k = S.kid, i = +cell.dataset.i, ok = City.fits(k.city, T.item, i);
+    g.innerHTML = City.cellsOf(k.city, T.item, i).filter((j) => j < k.city.tiles.length && (j % k.city.w) >= (i % k.city.w)).map((j) => `<rect x="${(j % k.city.w) * 64 + 3}" y="${Math.floor(j / k.city.w) * 64 + 3}" width="58" height="58" rx="8" fill="${ok ? 'rgba(63,174,79,.45)' : 'rgba(255,93,93,.45)'}" stroke="${ok ? '#1e7a35' : '#b52a22'}" stroke-width="3"/>`).join('');
+  }
+  $app.addEventListener('pointermove', cityGhost);
+  $app.addEventListener('pointerleave', () => { const g = document.getElementById('ghost'); if (g) g.innerHTML = ''; });
   function flash(t) { const el = document.getElementById('selinfo'); if (el) el.textContent = t; }
   function rerenderCity() { const sx = (document.getElementById('map') || {}).scrollLeft; render(); const m = document.getElementById('map'); if (m && sx) m.scrollLeft = sx; }
 
@@ -369,8 +379,8 @@
     const zones = [['math', 'Math arcade'], ['english', 'English arcade']];
     const a = S.kid.arcade.date === today() ? S.kid.arcade.counts : {};
     return topBar() + `<main class="wrap page"><button class="back" data-go="home">← Home</button><h1>Arcade</h1>
-      <p class="goal">Each game gives points for your first ${S.settings.arcadeDaily} wins a day. After that you can keep playing for fun.</p>
-      ${zones.map(([z, n]) => `<h2 style="margin-top:18px">${n}</h2><div class="arcgrid">${Arcade.GAMES.filter((g) => g.zone === z).map((g) => `<button class="game" data-game="${g.id}">${Arcade.ART[g.art]}<div><h3>${esc(g.name)}</h3><p>${esc(g.blurb)}</p><p><b>${Math.max(0, S.settings.arcadeDaily - (a[g.id] || 0))} paid wins left today</b></p></div></button>`).join('')}</div>`).join('')}</main>`;
+      <p class="goal">New games every day! Each game gives points for your first ${S.settings.arcadeDaily} wins a day. After that you can keep playing for fun. Come back tomorrow for different games.</p>
+      ${zones.map(([z, n]) => `<h2 style="margin-top:18px">${n}</h2><div class="arcgrid">${Arcade.todays(today()).filter((g) => g.zone === z).map((g) => `<button class="game" data-game="${g.id}">${Arcade.ART[g.art]}<div><h3>${esc(g.name)}</h3><p>${esc(g.blurb)}</p><p><b>${Math.max(0, S.settings.arcadeDaily - (a[g.id] || 0))} paid wins left today</b></p></div></button>`).join('')}</div>`).join('')}</main>`;
   };
   screens.game = () => {
     const g = Arcade.GAMES.find((x) => x.id === S.arg);
@@ -741,13 +751,20 @@
     e.preventDefault(); S.authTab = b.dataset.fb === 'tabup' ? 'up' : 'in'; render();
   });
 
+  function showBootError(e) {
+    $app.innerHTML = `<div class="loading"><div style="max-width:520px;padding:16px"><h1>City Blaze</h1><p>Sorry, the game could not start.</p><p style="background:rgba(0,0,0,.2);border-radius:12px;padding:10px;font-size:14px">${esc((e && (e.code || '')) + ' ' + ((e && e.message) || e))}</p><p>Please send a screenshot of this to the grown-up who set up City Blaze.</p></div></div>`;
+  }
+  window.addEventListener('error', (e) => { if (!S.booted) showBootError(e.error || e.message); });
   (async function boot() {
-    const mode = await Store.init(12000);
-    if (mode === 'needs-setup') { S.view = 'setup'; return render(); }
-    if (mode === 'firebase') {
-      const u = await Store.currentUser();
-      if (!u) { S.view = 'signin'; return render(); }
-    }
-    await loadFamily();
+    try {
+      const mode = await Store.init(12000);
+      if (mode === 'needs-setup') { S.booted = true; S.view = 'setup'; return render(); }
+      if (mode === 'firebase') {
+        const u = await Promise.race([Store.currentUser(), U.sleep(8000).then(() => null)]);
+        if (!u) { S.booted = true; S.view = 'signin'; return render(); }
+      }
+      S.booted = true;
+      await loadFamily();
+    } catch (e) { showBootError(e); }
   })();
 }

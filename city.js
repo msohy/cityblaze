@@ -99,22 +99,111 @@
     return { pop, fun, built };
   }
 
+  // ---------- Bigger buildings: shapes (cells as [x, y] from the top-left) and drawings across several squares ----------
+  const SHAPES = {
+    supermarket: [[0, 0], [1, 0]], hawker: [[0, 0], [1, 0]], library: [[0, 0], [1, 0]], fire: [[0, 0], [1, 0]], pool: [[0, 0], [1, 0]], museum: [[0, 0], [1, 0]],
+    hospital: [[0, 0], [1, 0], [0, 1], [1, 1]], stadium: [[0, 0], [1, 0], [0, 1], [1, 1]], park: [[0, 0], [1, 0], [0, 1], [1, 1]], castle: [[0, 0], [1, 0], [0, 1], [1, 1]],
+    ferris: [[0, 0], [0, 1]], condo: [[0, 0], [0, 1]],
+    school: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]],
+    coaster: [[0, 0], [1, 0], [1, 1]],
+    zoo: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+    gardens: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+    mall: [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1]],
+  };
+  ITEMS.push({ id: 'gardens', name: 'Botanic garden (U shape)', cat: 'fun', cost: 600, pop: 0, fun: 12 });
+  ITEMS.push({ id: 'mall', name: 'Shopping mall (U shape)', cat: 'food', cost: 900, pop: 0, fun: 8 });
+  BY.gardens = ITEMS[ITEMS.length - 2]; BY.mall = ITEMS[ITEMS.length - 1];
+  const shapeOf = (id) => SHAPES[id] || [[0, 0]];
+  const sizeOf = (id) => { const c = shapeOf(id); return { w: Math.max(...c.map((p) => p[0])) + 1, h: Math.max(...c.map((p) => p[1])) + 1 }; };
+  const grass = (cells, fill) => cells.map(([x, y]) => `<rect x="${x * 64 + 2}" y="${y * 64 + 2}" width="60" height="60" rx="8" fill="${fill}"/>`).join('');
+  const animal = (kind, x, y) => {
+    const A = {
+      elephant: `<ellipse cx="${x + 34}" cy="${y + 36}" rx="16" ry="11" fill="#9aa4b2" stroke="#2c3e63"/><circle cx="${x + 18}" cy="${y + 30}" r="8" fill="#9aa4b2" stroke="#2c3e63"/><path d="M${x + 12} ${y + 32} q-4 10 2 16" stroke="#9aa4b2" stroke-width="4" fill="none"/><rect x="${x + 24}" y="${y + 44}" width="5" height="8" fill="#9aa4b2"/><rect x="${x + 40}" y="${y + 44}" width="5" height="8" fill="#9aa4b2"/>`,
+      giraffe: `<rect x="${x + 30}" y="${y + 10}" width="5" height="26" fill="#f2b84b"/><ellipse cx="${x + 36}" cy="${y + 38}" rx="12" ry="7" fill="#f2b84b" stroke="#2c3e63"/><circle cx="${x + 31}" cy="${y + 10}" r="5" fill="#f2b84b" stroke="#2c3e63"/><circle cx="${x + 34}" cy="${y + 37}" r="2" fill="#a0632b"/><circle cx="${x + 40}" cy="${y + 40}" r="2" fill="#a0632b"/><rect x="${x + 27}" y="${y + 43}" width="3" height="10" fill="#f2b84b"/><rect x="${x + 42}" y="${y + 43}" width="3" height="10" fill="#f2b84b"/>`,
+      lion: `<circle cx="${x + 24}" cy="${y + 30}" r="11" fill="#d98a3d" stroke="#2c3e63"/><circle cx="${x + 24}" cy="${y + 30}" r="6" fill="#f2c27a"/><ellipse cx="${x + 40}" cy="${y + 38}" rx="13" ry="8" fill="#f2c27a" stroke="#2c3e63"/>`,
+      monkey: `<path d="M${x + 10} ${y + 14} H${x + 54}" stroke="#8a5a2b" stroke-width="3"/><circle cx="${x + 32}" cy="${y + 30}" r="8" fill="#8a5a2b" stroke="#2c3e63"/><circle cx="${x + 32}" cy="${y + 31}" r="4" fill="#f2c27a"/><ellipse cx="${x + 32}" cy="${y + 44}" rx="7" ry="9" fill="#8a5a2b"/><path d="M${x + 26} ${y + 38} L${x + 22} ${y + 16} M${x + 38} ${y + 38} L${x + 42} ${y + 16}" stroke="#8a5a2b" stroke-width="3"/>`,
+      penguin: `<rect x="${x + 6}" y="${y + 40}" width="52" height="18" fill="#bfe9ff"/><ellipse cx="${x + 32}" cy="${y + 32}" rx="10" ry="14" fill="#2c3e63"/><ellipse cx="${x + 32}" cy="${y + 34}" rx="6" ry="10" fill="#fff"/><polygon points="${x + 30},${y + 22} ${x + 34},${y + 22} ${x + 32},${y + 26}" fill="#ff9f1a"/>`,
+      zebra: `<ellipse cx="${x + 34}" cy="${y + 36}" rx="15" ry="9" fill="#fff" stroke="#2c3e63"/><path d="M${x + 26} ${y + 28} v14 M${x + 32} ${y + 27} v18 M${x + 38} ${y + 27} v18 M${x + 44} ${y + 29} v13" stroke="#2c3e63" stroke-width="2"/><circle cx="${x + 18}" cy="${y + 28}" r="6" fill="#fff" stroke="#2c3e63"/><rect x="${x + 26}" y="${y + 43}" width="3" height="10" fill="#2c3e63"/><rect x="${x + 40}" y="${y + 43}" width="3" height="10" fill="#2c3e63"/>`,
+    };
+    return A[kind];
+  };
+  const DRAWBIG = {
+    supermarket: () => box(6, 18, 116, 38, '#fff') + `<rect x="6" y="18" width="116" height="10" fill="#ff8c42" stroke="#2c3e63"/><text x="64" y="26" font-size="8" font-weight="800" text-anchor="middle" fill="#fff" font-family="Nunito,sans-serif">SUPERMARKET</text>` + win(12, 32, 30, 14) + win(86, 32, 30, 14) + box(52, 34, 24, 22, '#bfe6ff') + `<line x1="64" y1="34" x2="64" y2="56" stroke="#2c3e63"/><rect x="2" y="56" width="124" height="5" fill="#cfd6df"/>`,
+    hawker: () => box(4, 28, 120, 28, '#fdf6e3') + `<polygon points="0,30 16,12 112,12 128,30" fill="#d94b3d" stroke="#2c3e63" stroke-width="1.5"/>` + [10, 30, 50, 70, 90, 108].map((x) => `<rect x="${x}" y="34" width="12" height="9" fill="#ffd23f" stroke="#2c3e63"/>`).join('') + [20, 60, 100].map((x) => `<rect x="${x}" y="47" width="14" height="4" fill="#8a5a2b"/>`).join('') + sign(40, 15, 48, 'HAWKER', '#2c3e63'),
+    library: () => box(6, 22, 116, 34, '#f3ecdc') + roof(2, 126, 23, 4, '#9c7b4f') + [12, 26, 40, 80, 94, 108].map((x) => `<rect x="${x}" y="27" width="7" height="25" fill="#fff" stroke="#2c3e63"/>`).join('') + box(56, 36, 16, 20, '#6b4423') + sign(46, 26, 36, 'LIBRARY', '#3d7fd9') + `<rect x="2" y="54" width="124" height="5" fill="#cfc4ad" stroke="#2c3e63"/>`,
+    fire: () => box(6, 18, 116, 38, '#e8453d') + `<rect x="6" y="18" width="116" height="9" fill="#b52a22" stroke="#2c3e63"/><text x="64" y="25.5" font-size="7" font-weight="800" text-anchor="middle" fill="#fff" font-family="Nunito,sans-serif">FIRE STATION</text>` + [12, 50, 88].map((x) => box(x, 31, 28, 25, '#f2f2f2') + [36, 41, 46, 51].map((y) => `<line x1="${x}" y1="${y}" x2="${x + 28}" y2="${y}" stroke="#aaa"/>`).join('')).join('') + `<rect x="94" y="48" width="20" height="8" rx="2" fill="#e8253d" stroke="#2c3e63"/>`,
+    pool: () => `<rect x="4" y="6" width="120" height="52" rx="6" fill="#f2f2f2" stroke="#2c3e63"/><rect x="10" y="12" width="108" height="40" rx="4" fill="#4fc3f7" stroke="#2c6ea0"/>` + [22, 32, 42].map((y) => `<line x1="12" y1="${y}" x2="116" y2="${y}" stroke="#fff" stroke-dasharray="4 3"/>`).join('') + `<circle cx="30" cy="27" r="3.5" fill="#ffcc80"/><circle cx="80" cy="37" r="3.5" fill="#ffcc80"/><rect x="108" y="4" width="3" height="14" fill="#9aa4b2"/>`,
+    museum: () => box(6, 26, 116, 30, '#f6f1e7') + `<path d="M40 26 A24 20 0 0 1 88 26z" fill="#7fb5a5" stroke="#2c3e63" stroke-width="1.5"/>` + [12, 26, 40, 80, 94, 108].map((x) => `<rect x="${x}" y="30" width="7" height="22" fill="#fff" stroke="#2c3e63"/>`).join('') + box(56, 38, 16, 18, '#6b4423') + sign(50, 28, 28, 'MUSEUM', '#2c3e63') + `<rect x="2" y="54" width="124" height="5" fill="#cfc4ad" stroke="#2c3e63"/>`,
+    hospital: () => box(10, 10, 108, 106, '#fff') + `<rect x="54" y="18" width="20" height="44" fill="#e8253d"/><rect x="42" y="30" width="44" height="20" fill="#e8253d"/>` + [18, 96].map((x) => [20, 44, 68].map((y) => win(x, y, 14)).join('')).join('') + [40, 66].map((x) => win(x, 70, 14)).join('') + box(52, 92, 24, 24, '#bfe6ff') + `<rect x="4" y="116" width="120" height="8" fill="#cfd6df"/><text x="64" y="12" font-size="0">H</text>`,
+    stadium: () => `<ellipse cx="64" cy="66" rx="60" ry="50" fill="#d9dee6" stroke="#2c3e63" stroke-width="2"/><ellipse cx="64" cy="66" rx="44" ry="34" fill="#5bbf4a" stroke="#2c3e63"/><ellipse cx="64" cy="66" rx="10" ry="7" fill="none" stroke="#fff" stroke-width="1.5"/><line x1="64" y1="32" x2="64" y2="100" stroke="#fff" stroke-width="1.5"/><rect x="24" y="56" width="8" height="20" fill="none" stroke="#fff"/><rect x="96" y="56" width="8" height="20" fill="none" stroke="#fff"/>` + [10, 118].map((x) => `<line x1="${x}" y1="26" x2="${x}" y2="6" stroke="#556" stroke-width="2"/><rect x="${x - 6}" y="2" width="12" height="6" fill="#ffe680"/>`).join(''),
+    park: () => `<rect x="4" y="4" width="120" height="120" rx="14" fill="#7cc95c"/><path d="M4 90 C 40 60, 80 110, 124 70" stroke="#e8d3a2" stroke-width="9" fill="none"/><ellipse cx="88" cy="34" rx="22" ry="14" fill="#58b8f0" stroke="#2c6ea0" stroke-width="1.5"/>` + treeAt(24, 30, 1.2) + treeAt(44, 54, 0.9) + treeAt(100, 100, 1.1) + `<rect x="30" y="98" width="22" height="4" fill="#8a5a2b"/><rect x="32" y="102" width="2" height="7" fill="#8a5a2b"/><rect x="48" y="102" width="2" height="7" fill="#8a5a2b"/>` + [[70, 80, '#ff6b9a'], [78, 86, '#ffd23f'], [64, 88, '#b57bff']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="${c}"/>`).join(''),
+    castle: () => box(14, 44, 100, 76, '#d8d2e8') + [6, 98].map((x) => box(x, 20, 24, 100, '#c7bfe0') + `<polygon points="${x - 2},20 ${x + 12},0 ${x + 26},20" fill="#6a4fc7" stroke="#2c3e63"/>`).join('') + `<path d="M50 120 V96 a14 14 0 0 1 28 0 V120z" fill="#6b4423" stroke="#2c3e63"/>` + [36, 52, 68, 84].map((x) => `<rect x="${x}" y="38" width="9" height="7" fill="#d8d2e8" stroke="#2c3e63"/>`).join('') + win(40, 62, 12, 16) + win(76, 62, 12, 16) + `<rect x="17" y="0" width="1.5" height="6" fill="#333"/><polygon points="18.5,0 28,3 18.5,6" fill="#ffd23f"/>`,
+    ferris: () => `<circle cx="32" cy="50" r="28" fill="none" stroke="#e8553d" stroke-width="3"/>` + Array.from({ length: 10 }, (_, i) => { const a = (i * Math.PI) / 5, x = 32 + 28 * Math.cos(a), y = 50 + 28 * Math.sin(a); return `<line x1="32" y1="50" x2="${x}" y2="${y}" stroke="#e8553d" stroke-width="1"/><rect x="${x - 4}" y="${y - 3}" width="8" height="7" rx="2" fill="${['#ffd23f', '#3d7fd9', '#2fae5b', '#ff6b9a', '#b57bff'][i % 5]}" stroke="#2c3e63" stroke-width=".8"/>`; }).join('') + `<path d="M14 124 L32 50 L50 124" stroke="#2c3e63" stroke-width="3" fill="none"/><rect x="8" y="118" width="48" height="6" fill="#9aa4b2"/>`,
+    condo: () => box(14, 4, 36, 116, '#9fd4ff') + Array.from({ length: 18 }, (_, i) => `<line x1="14" y1="${10 + i * 6}" x2="50" y2="${10 + i * 6}" stroke="#2c6ea0" stroke-width="1"/>`).join('') + `<line x1="32" y1="4" x2="32" y2="120" stroke="#2c6ea0"/>` + box(24, 112, 16, 8, '#3c4a63') + `<rect x="20" y="0" width="24" height="5" fill="#2c3e63"/>`,
+    school: () => grass([[0, 1], [1, 1]], '#7cc95c') + `<rect x="8" y="72" width="112" height="48" rx="6" fill="none" stroke="#fff" stroke-width="2"/><line x1="64" y1="72" x2="64" y2="120" stroke="#fff" stroke-width="2"/><circle cx="64" cy="96" r="8" fill="none" stroke="#fff" stroke-width="2"/>` + box(6, 22, 180, 36, '#ffd9a8') + roof(60, 132, 23, 4, '#c0392b') + box(86, 38, 20, 20, '#8a5a2b') + [14, 36, 58, 128, 150, 170].map((x) => win(x, 30, 12)).join('') + [14, 36, 58, 128, 150, 170].map((x) => win(x, 44, 12)).join('') + sign(76, 25, 40, 'SCHOOL', '#c0392b') + `<rect x="160" y="70" width="2" height="40" fill="#556"/><rect x="162" y="70" width="14" height="9" fill="#e8553d"/><rect x="132" y="80" width="48" height="36" rx="6" fill="#f2d18b"/><path d="M140 112 L140 88 L150 88 L150 112" stroke="#3d7fd9" stroke-width="2.5" fill="none"/>`,
+    coaster: () => `<rect x="70" y="70" width="54" height="54" rx="8" fill="#f2d18b"/><path d="M4 56 C 20 0, 40 0, 52 40 S 80 10, 100 30 S 110 110, 96 120" stroke="#e8253d" stroke-width="5" fill="none"/>` + [12, 24, 36, 48, 62, 76, 90, 104].map((x) => `<line x1="${x}" y1="${x < 52 ? 36 - Math.abs(x - 28) * 0.6 : x < 90 ? 30 : 70}" x2="${x}" y2="${x < 64 ? 60 : 124}" stroke="#8a5a2b" stroke-width="2"/>`).join('') + `<rect x="18" y="8" width="12" height="8" rx="2" fill="#ffd23f" stroke="#2c3e63"/><rect x="31" y="9" width="10" height="7" rx="2" fill="#3d7fd9" stroke="#2c3e63"/>` + sign(74, 74, 46, 'RIDES', '#e8253d'),
+    zoo: () => {
+      const kinds = ['elephant', 'giraffe', 'lion', 'monkey', 'penguin', 'zebra'], fills = ['#c9e59a', '#e7d9a6', '#e6c98a', '#9ed36a', '#dff3ff', '#c9e59a'];
+      return [0, 1, 2, 3, 4, 5].map((i) => { const x = (i % 3) * 64, y = Math.floor(i / 3) * 64; return `<rect x="${x + 2}" y="${y + 2}" width="60" height="60" rx="6" fill="${fills[i]}" stroke="#8a5a2b" stroke-width="2.5" stroke-dasharray="4 2"/>` + animal(kinds[i], x, y); }).join('') + sign(70, 56, 52, 'CITY ZOO', '#2fae5b');
+    },
+    gardens: () => grass([[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]], '#7cc95c') + `<rect x="64" y="44" width="64" height="20" fill="#7cc95c"/>` + `<ellipse cx="96" cy="94" rx="40" ry="20" fill="#58b8f0" stroke="#2c6ea0" stroke-width="1.5"/><ellipse cx="88" cy="92" rx="10" ry="4" fill="#8fd3ff"/>` + `<path d="M32 10 V110 M160 10 V110 M32 110 H160" stroke="#e8d3a2" stroke-width="7" fill="none"/>` + treeAt(16, 26, 0.9) + treeAt(48, 60, 0.9) + treeAt(176, 26, 0.9) + treeAt(144, 60, 0.9) + [[14, 90, '#ff6b9a'], [22, 96, '#ffd23f'], [170, 90, '#b57bff'], [178, 98, '#ff6b9a'], [50, 20, '#ff8c42'], [140, 20, '#ffd23f']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="4" fill="${c}" stroke="#2c3e63" stroke-width=".7"/>`).join('') + `<path d="M84 64 q12 -16 24 0" fill="#fff" stroke="#2c3e63"/><rect x="70" y="40" width="52" height="0" />` + `<polygon points="86,46 96,36 106,46" fill="#ff6b9a" stroke="#2c3e63"/><rect x="88" y="46" width="16" height="12" fill="#fff" stroke="#2c3e63"/>`,
+    mall: () => box(4, 10, 184, 48, '#f4f0ff') + box(4, 58, 56, 62, '#f4f0ff') + box(132, 58, 56, 62, '#f4f0ff') + `<rect x="4" y="10" width="184" height="10" fill="#6a4fc7" stroke="#2c3e63"/><text x="96" y="18" font-size="8" font-weight="800" text-anchor="middle" fill="#fff" font-family="Nunito,sans-serif">CITY BLAZE MALL</text>` + [12, 36, 140, 164].map((x) => win(x, 26, 16, 12)).join('') + [12, 36, 140, 164].map((x) => win(x, 72, 16, 12) + win(x, 96, 16, 12)).join('') + `<rect x="64" y="58" width="64" height="62" fill="#e9e2d0"/><circle cx="96" cy="90" r="14" fill="#58b8f0" stroke="#2c3e63"/><path d="M96 90 q-8 -12 -12 6 M96 90 q8 -12 12 6" stroke="#8fd3ff" stroke-width="2" fill="none"/>` + box(82, 34, 28, 24, '#bfe6ff') + `<line x1="96" y1="34" x2="96" y2="58" stroke="#2c3e63"/>`,
+  };
+  function bigSvg(id) { return DRAWBIG[id] ? DRAWBIG[id]() : tileSvg(id, {}); }
+  function iconBig(id, size) {
+    size = size || 56;
+    const { w, h } = sizeOf(id), cells = shapeOf(id);
+    if (w === 1 && h === 1) return icon(id, size);
+    const vb = Math.max(w, h) * 64, ox = (vb - w * 64) / 2, oy = (vb - h * 64) / 2;
+    return `<svg viewBox="0 0 ${vb} ${vb}" width="${size}" height="${size}" aria-hidden="true"><rect width="${vb}" height="${vb}" rx="${vb / 6}" fill="#eef6ff"/><g transform="translate(${ox} ${oy})">${cells.map(([x, y]) => `<rect x="${x * 64}" y="${y * 64}" width="64" height="64" fill="#a6dc7e"/>`).join('')}${bigSvg(id)}</g></svg>`;
+  }
+  // Tiles hold the building id at its top-left square, and "@dx,dy" (the way back to the top-left) in its other squares.
+  function anchorOf(city, i) {
+    const t = city.tiles[i];
+    if (!t || t[0] !== '@') return t ? i : -1;
+    const [dx, dy] = t.slice(1).split(',').map(Number), x = (i % city.w) + dx, y = Math.floor(i / city.w) + dy;
+    return x >= 0 && y >= 0 && x < city.w && y < city.h ? y * city.w + x : -1;
+  }
+  function fits(city, id, i) {
+    const x0 = i % city.w, y0 = Math.floor(i / city.w);
+    return shapeOf(id).every(([dx, dy]) => { const x = x0 + dx, y = y0 + dy; return x < city.w && y < city.h && !city.tiles[y * city.w + x]; });
+  }
+  function cellsOf(city, id, i) { const x0 = i % city.w, y0 = Math.floor(i / city.w); return shapeOf(id).map(([dx, dy]) => (y0 + dy) * city.w + x0 + dx); }
+  function place(city, id, i) {
+    if (!fits(city, id, i)) return false;
+    const x0 = i % city.w, y0 = Math.floor(i / city.w);
+    for (const [dx, dy] of shapeOf(id)) city.tiles[(y0 + dy) * city.w + x0 + dx] = dx || dy ? `@${-dx},${-dy}` : id;
+    return true;
+  }
+  function removeAt(city, i) {
+    const a = anchorOf(city, i); if (a < 0) return null;
+    const id = city.tiles[a];
+    city.tiles[a] = '';
+    for (let j = 0; j < city.tiles.length; j++) if (city.tiles[j] && city.tiles[j][0] === '@' && anchorOf(city, j) === a) city.tiles[j] = '';
+    return id;
+  }
+
   function citySvg(city, opts) {
     opts = opts || {};
     const { w, h, tiles } = city, S = 64;
     const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? '' : tiles[y * w + x]);
     let out = `<svg class="citysvg" viewBox="0 0 ${w * S} ${h * S}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Your city">`;
     out += `<rect width="${w * S}" height="${h * S}" fill="#9ed36a"/>`;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x + y) % 2) out += `<rect x="${x * S}" y="${y * S}" width="${S}" height="${S}" fill="#a6dc7e"/>`;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if ((x + y) % 2) out += `<rect x="${x * S}" y="${y * S}" width="${S}" height="${S}" fill="#a6dc7e"/>`;
+      const id = at(x, y);
+      if (!id || id[0] === '@') continue;
+      const i = y * w + x;
+      if (id === 'road') { out += `<g transform="translate(${x * S} ${y * S})">${drawRoad({ n: at(x, y - 1) === 'road', s: at(x, y + 1) === 'road', w: at(x - 1, y) === 'road', e: at(x + 1, y) === 'road' })}</g>`; continue; }
+      const sz = sizeOf(id), cells = shapeOf(id);
+      const whole = cells.length === 1 || cells.slice(1).every(([dx, dy]) => { const r = at(x + dx, y + dy); return r && r[0] === '@' && anchorOf(city, (y + dy) * w + x + dx) === i; });
+      if (whole) out += `<g transform="translate(${x * S} ${y * S})">${bigSvg(id)}</g>`;
+      else { const k = 1 / Math.max(sz.w, sz.h); out += `<g transform="translate(${x * S} ${y * S}) scale(${k})">${bigSvg(id)}</g>`; }
     }
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const id = at(x, y), i = y * w + x;
-      const nb = id === 'road' ? { n: at(x, y - 1) === 'road', s: at(x, y + 1) === 'road', w: at(x - 1, y) === 'road', e: at(x + 1, y) === 'road' } : null;
-      out += `<g transform="translate(${x * S} ${y * S})" data-i="${i}">${id ? tileSvg(id, nb) : ''}${opts.grid ? `<rect class="cell" width="${S}" height="${S}" fill="transparent" stroke="rgba(255,255,255,.35)" stroke-width="1"/>` : ''}</g>`;
-    }
+    out += '<g id="ghost" pointer-events="none"></g>';
+    for (let i = 0; i < w * h; i++) out += `<rect class="cell" data-i="${i}" x="${(i % w) * S}" y="${Math.floor(i / w) * S}" width="${S}" height="${S}" fill="transparent" ${opts.grid ? 'stroke="rgba(255,255,255,.35)" stroke-width="1"' : ''}/>`;
     return out + '</svg>';
   }
 
-  G.City = { CATS, ITEMS, BY, SPECIALS, icon, citySvg, newCity, expand, stats, tileSvg };
+  G.City = { CATS, ITEMS, BY, SPECIALS, icon: iconBig, citySvg, newCity, expand, stats, tileSvg, shapeOf, sizeOf, fits, place, removeAt, anchorOf, cellsOf };
 })(typeof window !== 'undefined' ? window : globalThis);
