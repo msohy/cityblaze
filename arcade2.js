@@ -181,6 +181,7 @@
     { id: 'plurals', zone: 'english', name: 'Plural pairs', blurb: 'Match each word to its plural.', run: plurals, art: 'plural' },
     { id: 'spelling', zone: 'english', name: 'Spelling bee', blurb: 'Fill in the missing letters of tricky words.', run: spelling, art: 'spell' },
   );
+  A.pairsGame = pairsGame;
   // Three Math and three English games each day, different from the day before.
   A.todays = function (date) {
     const n = U.dayIndex(date), out = [];
@@ -189,5 +190,25 @@
       for (let i = 0; i < 3; i++) out.push(order[(n * 3 + i) % order.length]);
     }
     return out;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// More colouring pictures, and parent-chosen games.
+(function (G) {
+  const A = G.Arcade, c = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`, e = (cx, cy, rx, ry) => `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0z`;
+  A.PICS.push(
+    { name: 'Butterfly', regions: [['bg', 'M0 0H400V300H0z'], ['wl1', 'M200 150C150 40 60 50 80 130C90 170 160 165 200 150z'], ['wl2', 'M200 150C160 170 90 200 110 250C130 280 185 230 200 150z'], ['wr1', 'M200 150C250 40 340 50 320 130C310 170 240 165 200 150z'], ['wr2', 'M200 150C240 170 310 200 290 250C270 280 215 230 200 150z'], ['s1', c(120, 115, 16)], ['s2', c(280, 115, 16)], ['s3', c(140, 225, 12)], ['s4', c(260, 225, 12)], ['body', e(200, 160, 10, 70)], ['head', c(200, 82, 14)]] },
+    { name: 'Cat', regions: [['bg', 'M0 0H400V300H0z'], ['floor', 'M0 250H400V300H0z'], ['tail', 'M270 230C340 230 350 150 320 130C315 150 320 200 265 205z'], ['body', e(220, 210, 70, 50)], ['ear1', 'M140 95L150 45L180 80z'], ['ear2', 'M220 80L250 45L260 95z'], ['head', c(200, 115, 55)], ['eye1', c(180, 105, 9)], ['eye2', c(220, 105, 9)], ['nose', 'M193 125H207L200 134z'], ['ball', c(90, 240, 25)]] },
+    { name: 'Car', regions: [['sky', 'M0 0H400V220H0z'], ['road', 'M0 220H400V300H0z'], ['cloud', 'M60 70a25 25 0 0 1 45-15a25 25 0 0 1 45 10a20 20 0 0 1 0 35H70a22 22 0 0 1-10-30z'], ['body', 'M50 200V160Q50 145 70 145H330Q350 145 350 165V200z'], ['top', 'M110 145L140 95H260L295 145z'], ['win1', 'M130 140L150 105H195V140z'], ['win2', 'M205 140V105H253L280 140z'], ['light', 'M335 160H350V175H335z'], ['wh1', c(120, 205, 28)], ['wh2', c(280, 205, 28)], ['hub1', c(120, 205, 10)], ['hub2', c(280, 205, 10)]] },
+    { name: 'Flower pot', regions: [['bg', 'M0 0H400V300H0z'], ['table', 'M0 260H400V300H0z'], ['stem', 'M195 130H205V215H195z'], ['leaf1', 'M200 190C170 170 150 180 145 195C165 205 185 200 200 190z'], ['leaf2', 'M200 170C230 150 250 160 255 175C235 185 215 180 200 170z'], ['p1', c(200, 70, 25)], ['p2', c(240, 100, 25)], ['p3', c(225, 145, 25)], ['p4', c(175, 145, 25)], ['p5', c(160, 100, 25)], ['mid', c(200, 108, 22)], ['pot', 'M150 210H250L235 262H165z'], ['rim', 'M140 205H260V222H140z']] },
+    { name: 'Boat', regions: [['sky', 'M0 0H400V200H0z'], ['sun', c(70, 60, 30)], ['sea', 'M0 200H400V300H0z'], ['sail1', 'M205 40V170H300z'], ['sail2', 'M195 60V170H120z'], ['mast', 'M196 35H204V175H196z'], ['hull', 'M90 175H320L285 225H125z'], ['wave', 'M0 250Q50 235 100 250T200 250T300 250T400 250V265H0z'], ['flag', 'M204 35L235 45L204 55z']] },
+    { name: 'Ice cream', regions: [['bg', 'M0 0H400V300H0z'], ['cone', 'M160 150H240L200 285z'], ['s1', c(175, 135, 35)], ['s2', c(225, 135, 35)], ['s3', c(200, 90, 38)], ['cherry', c(200, 48, 12)], ['drip', 'M150 150Q160 175 170 150z'], ['sprk', 'M210 70H226V78H210z']] },
+  );
+  // Daily selection: the parent's chosen games, or 3 Math + 3 English that change every day. Colouring is always there.
+  const rot = A.todays;
+  A.todays = function (date, chosen) {
+    let list = chosen && chosen.length ? A.GAMES.filter((g) => chosen.includes(g.id)) : rot(date);
+    if (!list.some((g) => g.id === 'colour')) list = list.concat(A.GAMES.filter((g) => g.id === 'colour'));
+    return list;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

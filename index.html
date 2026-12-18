@@ -111,6 +111,9 @@ input,select{font:inherit;font-size:17px;padding:10px 12px;border:2px solid var(
 .opt b{width:30px;height:30px;border-radius:50%;background:var(--sky2);display:grid;place-items:center;flex:none;font-size:14px}
 .opt.picked{border-color:var(--coral);opacity:.6}.opt.right{border-color:var(--grass);background:light-dark(#e6f8ea,#173d27)}
 .opt:disabled{cursor:default}
+.opt.sel{border-color:var(--sky);background:light-dark(#e3f1ff,#17324d);box-shadow:0 0 0 3px light-dark(#bfe0ff,#24507a)}
+.bankopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.bankopts .opt{min-height:44px;padding:8px 10px;font-size:16px}
 .ansrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
 .ansrow input{flex:1 1 200px}.ansrow .unit{font-weight:800;color:var(--soft)}
 .ansrow input.long{flex-basis:100%}
@@ -205,20 +208,22 @@ table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px so
 </head>
 <body>
 <div id="app"><div class="loading"><div><h1>City Blaze</h1><p>Opening your city…</p></div></div></div>
-<script src="firebase-app-compat.js?v=5"></script>
-<script src="firebase-auth-compat.js?v=5"></script>
-<script src="firebase-firestore-compat.js?v=5"></script>
-<script src="firebase-config.js?v=5"></script>
-<script src="util.js?v=5"></script>
-<script src="math.js?v=5"></script>
-<script src="mathhard.js?v=5"></script>
-<script src="englishhard.js?v=5"></script>
-<script src="vocab.js?v=5"></script>
-<script src="english.js?v=5"></script>
-<script src="city.js?v=5"></script>
-<script src="arcade.js?v=5"></script>
-<script src="arcade2.js?v=5"></script>
-<script src="app.js?v=5"></script>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#8899aa;pointer-events:none">City Blaze v5</div>
+<script src="firebase-app-compat.js?v=7"></script>
+<script src="firebase-auth-compat.js?v=7"></script>
+<script src="firebase-firestore-compat.js?v=7"></script>
+<script src="firebase-config.js?v=7"></script>
+<script src="util.js?v=7"></script>
+<script src="math.js?v=7"></script>
+<script src="mathhard.js?v=7"></script>
+<script src="englishhard.js?v=7"></script>
+<script src="vocab.js?v=7"></script>
+<script src="english.js?v=7"></script>
+<script src="city.js?v=7"></script>
+<script src="citylife.js?v=7"></script>
+<script src="arcade.js?v=7"></script>
+<script src="arcade2.js?v=7"></script>
+<script src="arcade3.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#8899aa;pointer-events:none">City Blaze v7</div>
 </body>
 </html>

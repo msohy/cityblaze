@@ -292,5 +292,5 @@
     memory: `<svg viewBox="0 0 64 64" width="54" height="54"><rect x="6" y="10" width="24" height="34" rx="4" fill="#3d7fd9" stroke="#2c3e63" stroke-width="2.5"/><rect x="34" y="18" width="24" height="34" rx="4" fill="#fff" stroke="#2c3e63" stroke-width="2.5"/><text x="18" y="32" font-size="14" font-weight="800" text-anchor="middle" fill="#fff">?</text><text x="46" y="40" font-size="9" font-weight="800" text-anchor="middle" fill="#2c3e63">hot</text></svg>`,
   };
 
-  G.Arcade = { GAMES, ART };
+  G.Arcade = { GAMES, ART, PICS };
 })(typeof window !== 'undefined' ? window : globalThis);

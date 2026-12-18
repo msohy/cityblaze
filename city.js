@@ -87,15 +87,18 @@
     return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect width="64" height="64" rx="10" fill="#a6dc7e"/>${tileSvg(id, {})}</svg>`;
   }
 
+  // A building's square holds "id" or "id|r" where r is how many quarter turns it was rotated.
+  const baseId = (t) => (t && t[0] !== '@' ? t.split('|')[0] : '');
+  const rotOf = (t) => (t && t.includes('|') ? Number(t.split('|')[1]) || 0 : 0);
   function newCity() { return { w: 12, h: 9, tiles: Array(12 * 9).fill('') }; }
   function expand(city) {
     const w = city.w + 2, h = city.h + 2, tiles = Array(w * h).fill('');
     for (let y = 0; y < city.h; y++) for (let x = 0; x < city.w; x++) tiles[(y + 1) * w + (x + 1)] = city.tiles[y * city.w + x];
-    return { w, h, tiles };
+    return { w, h, tiles, vehicles: city.vehicles || [] };
   }
   function stats(city) {
     let pop = 0, fun = 0, built = 0;
-    for (const t of city.tiles) if (t && BY[t]) { pop += BY[t].pop; fun += BY[t].fun; if (t !== 'road') built++; }
+    for (const t0 of city.tiles) { const t = baseId(t0); if (t && BY[t]) { pop += BY[t].pop; fun += BY[t].fun; if (t !== 'road') built++; } }
     return { pop, fun, built };
   }
 
@@ -114,6 +117,16 @@
   ITEMS.push({ id: 'mall', name: 'Shopping mall (U shape)', cat: 'food', cost: 900, pop: 0, fun: 8 });
   BY.gardens = ITEMS[ITEMS.length - 2]; BY.mall = ITEMS[ITEMS.length - 1];
   const shapeOf = (id) => SHAPES[id] || [[0, 0]];
+  // Turn a shape clockwise r times; cells stay in the same order, so the first cell is always the anchor.
+  function rotCells(id, r) {
+    let c = shapeOf(id).map((p) => p.slice());
+    for (let k = 0; k < (r || 0) % 4; k++) { const h = Math.max(...c.map((p) => p[1])) + 1; c = c.map(([x, y]) => [h - 1 - y, x]); }
+    return c;
+  }
+  function rotTransform(id, r) {
+    const { w, h } = sizeOf(id), W = w * 64, H = h * 64;
+    return ['', `translate(${H} 0) rotate(90)`, `translate(${W} ${H}) rotate(180)`, `translate(0 ${W}) rotate(270)`][(r || 0) % 4];
+  }
   const sizeOf = (id) => { const c = shapeOf(id); return { w: Math.max(...c.map((p) => p[0])) + 1, h: Math.max(...c.map((p) => p[1])) + 1 }; };
   const grass = (cells, fill) => cells.map(([x, y]) => `<rect x="${x * 64 + 2}" y="${y * 64 + 2}" width="60" height="60" rx="8" fill="${fill}"/>`).join('');
   const animal = (kind, x, y) => {
@@ -144,7 +157,7 @@
     coaster: () => `<rect x="70" y="70" width="54" height="54" rx="8" fill="#f2d18b"/><path d="M4 56 C 20 0, 40 0, 52 40 S 80 10, 100 30 S 110 110, 96 120" stroke="#e8253d" stroke-width="5" fill="none"/>` + [12, 24, 36, 48, 62, 76, 90, 104].map((x) => `<line x1="${x}" y1="${x < 52 ? 36 - Math.abs(x - 28) * 0.6 : x < 90 ? 30 : 70}" x2="${x}" y2="${x < 64 ? 60 : 124}" stroke="#8a5a2b" stroke-width="2"/>`).join('') + `<rect x="18" y="8" width="12" height="8" rx="2" fill="#ffd23f" stroke="#2c3e63"/><rect x="31" y="9" width="10" height="7" rx="2" fill="#3d7fd9" stroke="#2c3e63"/>` + sign(74, 74, 46, 'RIDES', '#e8253d'),
     zoo: () => {
       const kinds = ['elephant', 'giraffe', 'lion', 'monkey', 'penguin', 'zebra'], fills = ['#c9e59a', '#e7d9a6', '#e6c98a', '#9ed36a', '#dff3ff', '#c9e59a'];
-      return [0, 1, 2, 3, 4, 5].map((i) => { const x = (i % 3) * 64, y = Math.floor(i / 3) * 64; return `<rect x="${x + 2}" y="${y + 2}" width="60" height="60" rx="6" fill="${fills[i]}" stroke="#8a5a2b" stroke-width="2.5" stroke-dasharray="4 2"/>` + animal(kinds[i], x, y); }).join('') + sign(70, 56, 52, 'CITY ZOO', '#2fae5b');
+      return [0, 1, 2, 3, 4, 5].map((i) => { const x = (i % 3) * 64, y = Math.floor(i / 3) * 64; return `<rect x="${x + 2}" y="${y + 2}" width="60" height="60" rx="6" fill="${fills[i]}" stroke="#8a5a2b" stroke-width="2.5" stroke-dasharray="4 2"/>` + `<g class="${['cl-sway', 'cl-sway', 'cl-bob', 'cl-swing', 'cl-waddle', 'cl-bob'][i]}" style="animation-delay:${i * 0.3}s">${animal(kinds[i], x, y)}</g>`; }).join('') + sign(70, 56, 52, 'CITY ZOO', '#2fae5b');
     },
     gardens: () => grass([[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]], '#7cc95c') + `<rect x="64" y="44" width="64" height="20" fill="#7cc95c"/>` + `<ellipse cx="96" cy="94" rx="40" ry="20" fill="#58b8f0" stroke="#2c6ea0" stroke-width="1.5"/><ellipse cx="88" cy="92" rx="10" ry="4" fill="#8fd3ff"/>` + `<path d="M32 10 V110 M160 10 V110 M32 110 H160" stroke="#e8d3a2" stroke-width="7" fill="none"/>` + treeAt(16, 26, 0.9) + treeAt(48, 60, 0.9) + treeAt(176, 26, 0.9) + treeAt(144, 60, 0.9) + [[14, 90, '#ff6b9a'], [22, 96, '#ffd23f'], [170, 90, '#b57bff'], [178, 98, '#ff6b9a'], [50, 20, '#ff8c42'], [140, 20, '#ffd23f']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="4" fill="${c}" stroke="#2c3e63" stroke-width=".7"/>`).join('') + `<path d="M84 64 q12 -16 24 0" fill="#fff" stroke="#2c3e63"/><rect x="70" y="40" width="52" height="0" />` + `<polygon points="86,46 96,36 106,46" fill="#ff6b9a" stroke="#2c3e63"/><rect x="88" y="46" width="16" height="12" fill="#fff" stroke="#2c3e63"/>`,
     mall: () => box(4, 10, 184, 48, '#f4f0ff') + box(4, 58, 56, 62, '#f4f0ff') + box(132, 58, 56, 62, '#f4f0ff') + `<rect x="4" y="10" width="184" height="10" fill="#6a4fc7" stroke="#2c3e63"/><text x="96" y="18" font-size="8" font-weight="800" text-anchor="middle" fill="#fff" font-family="Nunito,sans-serif">CITY BLAZE MALL</text>` + [12, 36, 140, 164].map((x) => win(x, 26, 16, 12)).join('') + [12, 36, 140, 164].map((x) => win(x, 72, 16, 12) + win(x, 96, 16, 12)).join('') + `<rect x="64" y="58" width="64" height="62" fill="#e9e2d0"/><circle cx="96" cy="90" r="14" fill="#58b8f0" stroke="#2c3e63"/><path d="M96 90 q-8 -12 -12 6 M96 90 q8 -12 12 6" stroke="#8fd3ff" stroke-width="2" fill="none"/>` + box(82, 34, 28, 24, '#bfe6ff') + `<line x1="96" y1="34" x2="96" y2="58" stroke="#2c3e63"/>`,
@@ -164,20 +177,21 @@
     const [dx, dy] = t.slice(1).split(',').map(Number), x = (i % city.w) + dx, y = Math.floor(i / city.w) + dy;
     return x >= 0 && y >= 0 && x < city.w && y < city.h ? y * city.w + x : -1;
   }
-  function fits(city, id, i) {
+  // i is the top-left square of the building's box.
+  function fits(city, id, i, r) {
     const x0 = i % city.w, y0 = Math.floor(i / city.w);
-    return shapeOf(id).every(([dx, dy]) => { const x = x0 + dx, y = y0 + dy; return x < city.w && y < city.h && !city.tiles[y * city.w + x]; });
+    return rotCells(id, r).every(([dx, dy]) => { const x = x0 + dx, y = y0 + dy; return x < city.w && y < city.h && !city.tiles[y * city.w + x]; });
   }
-  function cellsOf(city, id, i) { const x0 = i % city.w, y0 = Math.floor(i / city.w); return shapeOf(id).map(([dx, dy]) => (y0 + dy) * city.w + x0 + dx); }
-  function place(city, id, i) {
-    if (!fits(city, id, i)) return false;
-    const x0 = i % city.w, y0 = Math.floor(i / city.w);
-    for (const [dx, dy] of shapeOf(id)) city.tiles[(y0 + dy) * city.w + x0 + dx] = dx || dy ? `@${-dx},${-dy}` : id;
+  function cellsOf(city, id, i, r) { const x0 = i % city.w, y0 = Math.floor(i / city.w); return rotCells(id, r).map(([dx, dy]) => (x0 + dx >= city.w ? -1 : (y0 + dy) * city.w + x0 + dx)); }
+  function place(city, id, i, r) {
+    if (!fits(city, id, i, r)) return false;
+    const x0 = i % city.w, y0 = Math.floor(i / city.w), c = rotCells(id, r), [ax, ay] = c[0];
+    for (const [dx, dy] of c) city.tiles[(y0 + dy) * city.w + x0 + dx] = dx === ax && dy === ay ? (r && id !== 'road' ? `${id}|${r % 4}` : id) : `@${ax - dx},${ay - dy}`;
     return true;
   }
   function removeAt(city, i) {
     const a = anchorOf(city, i); if (a < 0) return null;
-    const id = city.tiles[a];
+    const id = baseId(city.tiles[a]);
     city.tiles[a] = '';
     for (let j = 0; j < city.tiles.length; j++) if (city.tiles[j] && city.tiles[j][0] === '@' && anchorOf(city, j) === a) city.tiles[j] = '';
     return id;
@@ -191,19 +205,19 @@
     out += `<rect width="${w * S}" height="${h * S}" fill="#9ed36a"/>`;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x + y) % 2) out += `<rect x="${x * S}" y="${y * S}" width="${S}" height="${S}" fill="#a6dc7e"/>`;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const id = at(x, y);
-      if (!id || id[0] === '@') continue;
-      const i = y * w + x;
+      const t = at(x, y);
+      if (!t || t[0] === '@') continue;
+      const i = y * w + x, id = baseId(t), r = rotOf(t);
       if (id === 'road') { out += `<g transform="translate(${x * S} ${y * S})">${drawRoad({ n: at(x, y - 1) === 'road', s: at(x, y + 1) === 'road', w: at(x - 1, y) === 'road', e: at(x + 1, y) === 'road' })}</g>`; continue; }
-      const sz = sizeOf(id), cells = shapeOf(id);
-      const whole = cells.length === 1 || cells.slice(1).every(([dx, dy]) => { const r = at(x + dx, y + dy); return r && r[0] === '@' && anchorOf(city, (y + dy) * w + x + dx) === i; });
-      if (whole) out += `<g transform="translate(${x * S} ${y * S})">${bigSvg(id)}</g>`;
+      const sz = sizeOf(id), cells = rotCells(id, r), ox = x - cells[0][0], oy = y - cells[0][1];
+      const whole = cells.length === 1 || cells.slice(1).every(([dx, dy]) => { const q = at(ox + dx, oy + dy); return q && q[0] === '@' && anchorOf(city, (oy + dy) * w + ox + dx) === i; });
+      if (whole) out += `<g class="bld" data-b="${id}" transform="translate(${ox * S} ${oy * S}) ${rotTransform(id, r)}">${bigSvg(id)}</g>`;
       else { const k = 1 / Math.max(sz.w, sz.h); out += `<g transform="translate(${x * S} ${y * S}) scale(${k})">${bigSvg(id)}</g>`; }
     }
-    out += '<g id="ghost" pointer-events="none"></g>';
+    out += '<g class="movers" pointer-events="none"></g><g class="sky" pointer-events="none"></g><g id="ghost" pointer-events="none"></g>';
     for (let i = 0; i < w * h; i++) out += `<rect class="cell" data-i="${i}" x="${(i % w) * S}" y="${Math.floor(i / w) * S}" width="${S}" height="${S}" fill="transparent" ${opts.grid ? 'stroke="rgba(255,255,255,.35)" stroke-width="1"' : ''}/>`;
     return out + '</svg>';
   }
 
-  G.City = { CATS, ITEMS, BY, SPECIALS, icon: iconBig, citySvg, newCity, expand, stats, tileSvg, shapeOf, sizeOf, fits, place, removeAt, anchorOf, cellsOf };
+  G.City = { CATS, ITEMS, BY, SPECIALS, SHAPES, DRAW, DRAWBIG, icon: iconBig, citySvg, newCity, expand, stats, tileSvg, shapeOf, sizeOf, rotCells, rotTransform, baseId, rotOf, fits, place, removeAt, anchorOf, cellsOf, helpers: { win, box, roof, awning, sign, treeAt } };
 })(typeof window !== 'undefined' ? window : globalThis);

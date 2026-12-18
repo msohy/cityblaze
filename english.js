@@ -6,8 +6,6 @@
     { id: 'grammar', name: 'Grammar', blurb: 'Pick the right word to finish each sentence.' },
     { id: 'vocab', name: 'Vocabulary', blurb: 'Choose the best word to complete each sentence.' },
     { id: 'cloze', name: 'Comprehension cloze', blurb: 'Read the story and fill in each blank.' },
-    { id: 'synthesis', name: 'Synthesis', blurb: 'Join two sentences into one, using the word given.' },
-    { id: 'editing', name: 'Editing', blurb: 'Find the spelling mistake and write the word correctly.' },
     { id: 'compre', name: 'Reading comprehension', blurb: 'Read the passage and answer the questions.' },
   ];
 
@@ -247,7 +245,7 @@
       const box = r.shuffle([...p.blanks, ...p.extra]);
       return {
         title: p.title, passage: p.text, wordbox: box,
-        questions: p.blanks.map((a, i) => mcqFrom(r, `Blank (${i + 1})`, a, r.sample(box.filter((x) => x !== a), 3), `"${a}" fits blank (${i + 1}).`)),
+        questions: p.blanks.map((a, i) => ({ kind: 'mcq', bank: true, prompt: `Blank (${i + 1})`, options: box, answer: box.indexOf(a), explain: `"${a}" fits blank (${i + 1}).` })),
       };
     }
     if (id === 'compre') {
@@ -266,8 +264,6 @@ Return ONLY a JSON object with exactly these keys:
  "grammar": [5 items {"q": sentence with ___ for the blank, "options": [4 short options], "answer": exact text of the correct option, "explain": one short child-friendly sentence}],
  "vocab": [5 items in the same shape as grammar; each "q" is a full sentence with ___ where one word is missing, and the 4 options are single words of the same word class, only one of which fits the meaning of the sentence. Do NOT ask for word meanings or opposites],
  "cloze": {"title": short title, "passage": a story of 80-120 words with five blanks written as (1) (2) (3) (4) (5) in order, "blanks": [5 correct words in order], "extra": [3 wrong but plausible words]},
- "synthesis": [5 items {"s1": sentence, "s2": sentence, "word": the joining word or phrase to use (for harder levels use although, unless, neither...nor, too...to, so...that, whose, which, in spite of), "answers": [1-3 fully correct joined sentences]}],
- "editing": [5 items {"sentence": a sentence where exactly one word is misspelt, "wrong": the misspelt word exactly as it appears, "answer": the correct spelling}],
  "compre": {"title": short title, "passage": a story of 120-160 words, "questions": [5 items {"q": question, "options": [4 options], "answer": exact text of the correct option}]}
 }
 Each MCQ must have exactly one correct option. Keep every option short.`;
@@ -286,7 +282,7 @@ Each MCQ must have exactly one correct option. Keep every option short.`;
       const c = json.cloze;
       if (c && typeof c.passage === 'string' && Array.isArray(c.blanks) && c.blanks.length === 5 && Array.isArray(c.extra) && [1, 2, 3, 4, 5].every((i) => c.passage.includes('(' + i + ')'))) {
         const blanks = c.blanks.map(String), box = r.shuffle([...blanks, ...c.extra.map(String)]);
-        if (new Set(box).size === box.length) out.cloze = { title: String(c.title || 'Story'), passage: c.passage, wordbox: box, ai: true, questions: blanks.map((a, i) => mcqFrom(r, `Blank (${i + 1})`, a, r.sample(box.filter((x) => x !== a), 3), `"${a}" fits blank (${i + 1}).`)) };
+        if (new Set(box).size === box.length) out.cloze = { title: String(c.title || 'Story'), passage: c.passage, wordbox: box, ai: true, questions: blanks.map((a, i) => ({ kind: 'mcq', bank: true, prompt: `Blank (${i + 1})`, options: box, answer: box.indexOf(a), explain: `"${a}" fits blank (${i + 1}).` })) };
       }
     } catch (e) { }
     try {

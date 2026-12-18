@@ -27,7 +27,8 @@
   function fixKid(k) {
     const base = newKid(k.name || 'Friend', k.level || 'P2', k.color || COLORS[0]);
     for (const key of Object.keys(base)) if (k[key] === undefined) k[key] = base[key];
-    k.level = 'P3';
+    k.level = 'P2';
+    if (k.plan) for (const w of Object.keys(k.plan)) if (Array.isArray(k.plan[w])) k.plan[w] = k.plan[w].filter((t) => t !== 'mul3');
     if (!k.city || !Array.isArray(k.city.tiles)) k.city = City.newCity();
     return k;
   }
@@ -88,7 +89,7 @@
   const countDone = (sec) => (sec.questions || sec.qs).filter((_, i) => qDone(sec.st[i])).length;
   function engProgress() { const secs = English.COMPONENTS.map((c) => S.day.eng[c.id]); return { done: secs.filter(secDone).length, total: secs.length }; }
   function mathProgress() { const p = S.day.math.parts; const n = ['mcq', 'short', 'word'].reduce((s, k) => s + countDone(p[k]), 0); return { done: n, total: 13 }; }
-  function goalMet() { return mathProgress().done >= 13 && engProgress().done >= Math.min(6, S.settings.goalEnglish); }
+  function goalMet() { return mathProgress().done >= 13 && engProgress().done >= Math.min(English.COMPONENTS.length, S.settings.goalEnglish); }
 
   let freshTried = false;
   async function tryFreshEnglish() {
@@ -204,7 +205,7 @@
     const k = S.kid, e = engProgress(), m = mathProgress(), st = City.stats(k.city), s = streak(k);
     const t = today(), mon = addDays(t, -((weekday(t) + 6) % 7));
     const week = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
-    const goalE = Math.min(6, S.settings.goalEnglish);
+    const goalE = Math.min(English.COMPONENTS.length, S.settings.goalEnglish);
     return topBar() + `<main class="wrap"><div class="hero">
       <section class="citycard">${City.citySvg(k.city)}${st.built === 0 && !k.city.tiles.some(Boolean) ? '<div class="empty">Your land is empty! Earn points, then tap Build my city.</div>' : ''}<div class="bar"><span class="stat">${st.pop}<span>people</span></span><span class="stat">${st.fun}<span>fun</span></span><span class="stat">${st.built}<span>buildings</span></span><span class="spacer"></span><button class="btn sun" data-go="city">Build my city</button></div></section>
       <section class="today">
@@ -266,9 +267,11 @@
     const passage = sec.passage ? `<aside class="passage"><h3>${esc(sec.title || '')}</h3><p>${esc(sec.passage).replace(/\((\d)\)/g, (m0, n) => `<span class="blank">(${n})${sec.st[n - 1] && sec.st[n - 1].ok ? ' ' + esc(qs[n - 1].options[qs[n - 1].answer]) : ''}</span>`)}</p>${sec.wordbox ? `<div class="wordbox">${sec.wordbox.map((w) => `<span>${esc(w)}</span>`).join('')}</div>` : ''}</aside>` : '';
     let control = '';
     if (q.kind === 'mcq') {
-      control = `<div class="opts">${q.options.map((o, j) => { const picked = (st.a || []).includes(j); const right = done && j === q.answer; return `<button class="opt ${picked && j !== q.answer ? 'picked' : ''} ${right ? 'right' : ''}" data-opt="${j}" ${done || picked ? 'disabled' : ''}><b>${'ABCDE'[j]}</b>${esc(o)}</button>`; }).join('')}</div>`;
+      const sel = S.arg.sel;
+      control = `${q.bank ? '<p class="instr">Choose the word for this blank from the word box, then press Submit.</p>' : ''}<div class="opts ${q.bank ? 'bankopts' : ''}">${q.options.map((o, j) => { const picked = (st.a || []).includes(j); const right = done && j === q.answer; return `<button class="opt ${picked && j !== q.answer ? 'picked' : ''} ${right ? 'right' : ''} ${!done && sel === j ? 'sel' : ''}" data-pick="${j}" ${done || picked ? 'disabled' : ''}><b>${'ABCDEFGHIJ'[j]}</b>${esc(o)}</button>`; }).join('')}</div>
+        ${done ? '' : `<div class="row" style="margin-top:12px"><button class="btn" id="mcqsubmit" ${sel == null || (st.a || []).includes(sel) ? 'disabled' : ''}>Submit</button>${sel == null ? '<span class="hint">Tap an answer, then press Submit.</span>' : ''}</div>`}`;
     } else {
-      control = `<form class="ansrow" id="ansform"><input id="ans" class="${q.long ? 'long' : ''}" ${q.kind === 'num' ? 'inputmode="decimal"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.long ? 'Write the new sentence here' : q.hint ? 'like ' + esc({ 'a/b': '3/8', 'h:mm': '4:30', r: '5 r 2', 'h min': '1 h 25 min' }[q.hint] || '') : 'Your answer'}" ${done ? 'disabled' : ''} aria-label="Your answer">${q.unit ? `<span class="unit">${esc(q.unit)}</span>` : ''}<button class="btn" ${done ? 'disabled' : ''}>Check</button></form>`;
+      control = `<form class="ansrow" id="ansform"><input id="ans" class="${q.long ? 'long' : ''}" ${q.kind === 'num' ? 'inputmode="decimal"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.long ? 'Write the new sentence here' : q.hint ? 'like ' + esc({ 'a/b': '3/8', 'h:mm': '4:30', r: '5 r 2', 'h min': '1 h 25 min' }[q.hint] || '') : 'Your answer'}" ${done ? 'disabled' : ''} aria-label="Your answer">${q.unit ? `<span class="unit">${esc(q.unit)}</span>` : ''}<button class="btn" ${done ? 'disabled' : ''}>Submit</button></form>`;
     }
     let fb = '';
     if (st.ok) fb = `<div class="feedback ok">Correct! ${st.pts ? '+' + st.pts + ' points.' : ''} ${esc(q.explain || '')}</div>`;
@@ -313,11 +316,13 @@
         <button class="chip ${T.mode === 'look' ? 'on' : ''}" data-tool="look">Look</button>
         <button class="chip ${T.mode === 'build' ? 'on' : ''}" data-tool="build">Build</button>
         <button class="chip ${T.mode === 'remove' ? 'on' : ''}" data-tool="remove">Remove (get half back)</button>
+        ${T.mode === 'build' && sel && !sel.vehicle && sel.id !== 'road' ? `<button class="chip on" data-act="rotate" title="Turn the building (or press R)">↻ Turn 90° (${(T.rot || 0) * 90}°)</button>` : ''}
         <span class="spacer"></span><button class="chip" data-act="expand">Bigger land · ${expandCost} pts</button></div>
         <div class="map" id="map">${City.citySvg(k.city, { grid: T.mode !== 'look' })}</div>
-        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel ? `Tap where the top-left square should go to build: ${esc(sel.name)}${City.shapeOf(sel.id).length > 1 ? ` (${City.shapeOf(sel.id).length} squares)` : ''}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'remove' ? 'Tap a building to remove it.' : 'Pick something from the shop, then tap the map.'}</p></section>
+        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel && sel.vehicle ? `Tap anywhere on the map to buy a ${esc(sel.name.toLowerCase())} for ${sel.cost} points. It will drive around your city, and on your roads once you build them.` : T.mode === 'build' && sel ? `Tap where the top-left square should go to build: ${esc(sel.name)}${City.shapeOf(sel.id).length > 1 ? ` (${City.shapeOf(sel.id).length} squares)` : ''}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'remove' ? 'Tap a building to remove it.' : 'Pick something from the shop, then tap the map.'}</p></section>
       <aside class="shop"><h3>Shop</h3><div class="cats">${City.CATS.map(([id, n]) => `<button class="chip ${T.cat === id ? 'on' : ''}" data-cat="${id}">${n}</button>`).join('')}</div>
         ${T.cat === 'special' ? '<p class="hint">Special buildings come from mystery boxes.</p>' : ''}
+        ${T.cat === 'vehicles' ? `<p class="hint">Vehicles drive around your city by themselves. Build roads and they will drive on them.</p>${(k.city.vehicles || []).length ? `<div class="topics">${[...new Set(k.city.vehicles)].map((v) => `<button class="chip" data-sellv="${v}">Sell a ${esc(City.BY[v].name.toLowerCase())} (you have ${k.city.vehicles.filter((x) => x === v).length})</button>`).join('')}</div>` : ''}` : ''}
         <div class="items">${items.map((it) => { const have = inv[it.id] || 0; const can = it.cat === 'special' ? have > 0 : k.coins >= it.cost; return `<button class="item ${T.item === it.id ? 'on' : ''}" data-item="${it.id}" ${can ? '' : 'disabled'}>${City.icon(it.id, 52)}${esc(it.name)}<small>${it.cat === 'special' ? `have ${have}` : `${it.cost} pts`}${City.shapeOf(it.id).length > 1 ? ` · ${City.shapeOf(it.id).length} squares` : ''}</small></button>`; }).join('')}</div>
         <h3 style="margin-top:14px">Streak freeze</h3><p class="hint">Keeps your streak safe if you miss a school day. You can hold up to 3.</p>
         <button class="btn ghost" data-act="buyfreeze" ${k.coins >= S.settings.freezeCost && k.freezes < 3 ? '' : 'disabled'}>${iceSvg(18)} Buy a freeze · ${S.settings.freezeCost} pts</button>
@@ -325,28 +330,38 @@
   };
   function cityTap(i) {
     const k = S.kid, T = S.cityTool, a = City.anchorOf(k.city, i), cur = a >= 0 ? k.city.tiles[a] : '';
+    if (T.mode === 'build' && T.item && City.BY[T.item].vehicle) {
+      const it = City.BY[T.item];
+      if ((k.city.vehicles || []).length >= 25) return flash('Your city has 25 vehicles already. That is the most it can hold.');
+      if (k.coins < it.cost) return flash('Not enough points yet. Answer more questions!');
+      k.coins -= it.cost; k.city.vehicles = (k.city.vehicles || []).concat([it.id]);
+      City._spawn = [(i % k.city.w) * 64 + 32, Math.floor(i / k.city.w) * 64 + 32];
+      saveKid(); rerenderCity(); flash(`Your ${it.name.toLowerCase()} is on its way!`); return;
+    }
     if (T.mode === 'build' && T.item) {
-      const it = City.BY[T.item], n = City.shapeOf(it.id).length;
-      if (!City.fits(k.city, it.id, i)) return flash(n > 1 ? `${it.name} needs ${n} empty squares in this shape. Tap where its top-left square should go.` : 'That square is taken. Pick an empty one.');
+      const it = City.BY[T.item], n = City.shapeOf(it.id).length, rot = it.id === 'road' ? 0 : T.rot || 0;
+      if (!City.fits(k.city, it.id, i, rot)) return flash(n > 1 ? `${it.name} needs ${n} empty squares in this shape. Tap where its top-left square should go.` : 'That square is taken. Pick an empty one.');
       if (it.cat === 'special') { if (!(k.inventory[it.id] > 0)) return flash('You have none of these left.'); k.inventory[it.id]--; }
       else { if (k.coins < it.cost) return flash('Not enough points yet. Answer more questions!'); k.coins -= it.cost; }
-      City.place(k.city, it.id, i); saveKid(); rerenderCity();
+      City.place(k.city, it.id, i, rot); saveKid(); rerenderCity();
       if (it.cat === 'special' && !(k.inventory[it.id] > 0)) { T.item = null; rerenderCity(); }
     } else if (T.mode === 'remove' && cur) {
       const id = City.removeAt(k.city, i), it = City.BY[id];
       if (it) { if (it.cat === 'special') k.inventory[it.id] = (k.inventory[it.id] || 0) + 1; else k.coins += Math.floor(it.cost / 2); }
       saveKid(); rerenderCity();
-    } else if (cur && City.BY[cur]) flash(City.BY[cur].name);
+    } else if (cur && City.BY[City.baseId(cur)]) flash(City.BY[City.baseId(cur)].name);
   }
   // Show where the chosen building would go.
   function cityGhost(e) {
     const T = S.cityTool; if (S.view !== 'city' || T.mode !== 'build' || !T.item) return;
     const cell = e.target.closest && e.target.closest('rect.cell'); const g = document.getElementById('ghost'); if (!g) return;
     if (!cell) { g.innerHTML = ''; return; }
-    const k = S.kid, i = +cell.dataset.i, ok = City.fits(k.city, T.item, i);
-    g.innerHTML = City.cellsOf(k.city, T.item, i).filter((j) => j < k.city.tiles.length && (j % k.city.w) >= (i % k.city.w)).map((j) => `<rect x="${(j % k.city.w) * 64 + 3}" y="${Math.floor(j / k.city.w) * 64 + 3}" width="58" height="58" rx="8" fill="${ok ? 'rgba(63,174,79,.45)' : 'rgba(255,93,93,.45)'}" stroke="${ok ? '#1e7a35' : '#b52a22'}" stroke-width="3"/>`).join('');
+    if (City.BY[T.item].vehicle) { g.innerHTML = ''; return; }
+    const k = S.kid, i = +cell.dataset.i, rot = T.item === 'road' ? 0 : T.rot || 0, ok = City.fits(k.city, T.item, i, rot);
+    g.innerHTML = City.cellsOf(k.city, T.item, i, rot).filter((j) => j >= 0 && j < k.city.tiles.length).map((j) => `<rect x="${(j % k.city.w) * 64 + 3}" y="${Math.floor(j / k.city.w) * 64 + 3}" width="58" height="58" rx="8" fill="${ok ? 'rgba(63,174,79,.45)' : 'rgba(255,93,93,.45)'}" stroke="${ok ? '#1e7a35' : '#b52a22'}" stroke-width="3"/>`).join('');
   }
   $app.addEventListener('pointermove', cityGhost);
+  document.addEventListener('keydown', (e) => { if (S.view === 'city' && (e.key === 'r' || e.key === 'R') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && S.cityTool.item) { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 4; rerenderCity(); } });
   $app.addEventListener('pointerleave', () => { const g = document.getElementById('ghost'); if (g) g.innerHTML = ''; });
   function flash(t) { const el = document.getElementById('selinfo'); if (el) el.textContent = t; }
   function rerenderCity() { const sx = (document.getElementById('map') || {}).scrollLeft; render(); const m = document.getElementById('map'); if (m && sx) m.scrollLeft = sx; }
@@ -379,8 +394,8 @@
     const zones = [['math', 'Math arcade'], ['english', 'English arcade']];
     const a = S.kid.arcade.date === today() ? S.kid.arcade.counts : {};
     return topBar() + `<main class="wrap page"><button class="back" data-go="home">← Home</button><h1>Arcade</h1>
-      <p class="goal">New games every day! Each game gives points for your first ${S.settings.arcadeDaily} wins a day. After that you can keep playing for fun. Come back tomorrow for different games.</p>
-      ${zones.map(([z, n]) => `<h2 style="margin-top:18px">${n}</h2><div class="arcgrid">${Arcade.todays(today()).filter((g) => g.zone === z).map((g) => `<button class="game" data-game="${g.id}">${Arcade.ART[g.art]}<div><h3>${esc(g.name)}</h3><p>${esc(g.blurb)}</p><p><b>${Math.max(0, S.settings.arcadeDaily - (a[g.id] || 0))} paid wins left today</b></p></div></button>`).join('')}</div>`).join('')}</main>`;
+      <p class="goal">${(S.settings.arcadeGames || []).length ? '' : 'New games every day! '}Each game gives points for your first ${S.settings.arcadeDaily} wins a day. After that you can keep playing for fun. ${(S.settings.arcadeGames || []).length ? '' : 'Come back tomorrow for different games.'}</p>
+      ${zones.map(([z, n]) => `<h2 style="margin-top:18px">${n}</h2><div class="arcgrid">${Arcade.todays(today(), S.settings.arcadeGames).filter((g) => g.zone === z).map((g) => `<button class="game" data-game="${g.id}">${Arcade.ART[g.art]}<div><h3>${esc(g.name)}</h3><p>${esc(g.blurb)}</p><p><b>${Math.max(0, S.settings.arcadeDaily - (a[g.id] || 0))} paid wins left today</b></p></div></button>`).join('')}</div>`).join('')}</main>`;
   };
   screens.game = () => {
     const g = Arcade.GAMES.find((x) => x.id === S.arg);
@@ -391,11 +406,11 @@
         onExit: (f) => S.exitHooks.push(f),
         done: (coins, msg) => {
           const k = S.kid; if (k.arcade.date !== today()) k.arcade = { date: today(), counts: {} };
-          const n = k.arcade.counts[g.id] || 0, paid = n < S.settings.arcadeDaily;
-          k.arcade.counts[g.id] = n + 1;
+          const n = k.arcade.counts[g.id] || 0, paid = coins > 0 && n < S.settings.arcadeDaily;
+          if (coins > 0) k.arcade.counts[g.id] = n + 1;
           if (paid) { k.coins += coins; k.earned += coins; }
           saveKid();
-          showModal(`<h2>${esc(msg)}</h2>${paid ? `<p>${coinSvg(28)} <b>+${coins} points</b></p>` : '<p>You have used today\'s paid wins for this game, so this one was just for fun.</p>'}<div class="row" style="justify-content:center"><button class="btn" data-again>Play again</button><button class="btn ghost" data-close>Back to arcade</button></div>`, (m) => {
+          showModal(`<h2>${esc(msg)}</h2>${coins <= 0 ? '<p>No points this time. Have another go!</p>' : paid ? `<p>${coinSvg(28)} <b>+${coins} points</b></p>` : '<p>You have used today\'s paid wins for this game, so this one was just for fun.</p>'}<div class="row" style="justify-content:center"><button class="btn" data-again>Play again</button><button class="btn ghost" data-close>Back to arcade</button></div>`, (m) => {
             m.querySelector('[data-again]').onclick = () => { closeModal(); go('game', g.id); };
             m.querySelector('[data-close]').onclick = (e) => { e.stopPropagation(); closeModal(); go('arcade'); };
           });
@@ -408,7 +423,7 @@
   // ---------- parent area ----------
   S.ptab = 'kids'; S.pkid = null;
   screens.parent = () => {
-    const tabs = [['kids', 'Children'], ['topics', 'Math topics'], ['freeze', 'Freeze days'], ['progress', 'Progress'], ['settings', 'Settings']];
+    const tabs = [['kids', 'Children'], ['topics', 'Math topics'], ['freeze', 'Freeze days'], ['progress', 'Progress'], ['arcade', 'Arcade games'], ['settings', 'Settings']];
     const kids = S.kids.slice().sort((a, b) => (a.created || '').localeCompare(b.created || ''));
     if (!S.pkid || !kids.find((k) => k._id === S.pkid)) S.pkid = kids[0] && kids[0]._id;
     const pk = kids.find((k) => k._id === S.pkid);
@@ -443,10 +458,16 @@
       const days = Array.from({ length: 14 }, (_, i) => addDays(today(), -i));
       body = kidPick + `<div class="row" style="gap:24px;margin-bottom:12px"><div><div class="stat" style="font-size:28px">${streak(pk)}</div>school-day streak</div><div><div class="stat" style="font-size:28px">${pk.earned}</div>points earned in total</div><div><div class="stat" style="font-size:28px">${pk.doneDays.length}</div>daily goals met</div></div>
         <table><thead><tr><th>Day</th><th>Points</th><th>Goal</th></tr></thead><tbody>${days.map((d) => `<tr><td>${DAYS[weekday(d)]} ${d.slice(8)}/${d.slice(5, 7)}</td><td>${(pk.history || {})[d] || 0}</td><td>${isDone(pk, d) ? 'Done' : isFrozen(pk, d) ? 'Frozen' : isWeekend(d) ? 'Weekend' : d === today() ? 'In progress' : 'Missed'}</td></tr>`).join('')}</tbody></table>`;
+    } else if (S.ptab === 'arcade') {
+      const ch = S.settings.arcadeGames || [];
+      const zone = (z, n) => `<h3 style="margin-top:14px">${n}</h3><div class="topics">${Arcade.GAMES.filter((g) => g.zone === z).map((g) => `<button class="chip ${ch.includes(g.id) ? 'on' : ''}" data-agame="${g.id}">${esc(g.name)}</button>`).join('')}</div>`;
+      body = `<p class="note">Tap the games you want your child to see in the arcade. ${ch.length ? `<b>${ch.length} chosen.</b> Only these games will show.` : '<b>None chosen</b>, so the arcade shows 3 Math and 3 English games that change every day.'} Colouring is always available.</p>
+        ${zone('math', 'Math games')}${zone('english', 'English games')}
+        <div class="row" style="margin-top:14px"><button class="btn ghost" data-act="agameclear">Clear (change games every day)</button></div>`;
     } else {
       const st = S.settings;
       body = `<div class="formgrid">
-        <label>English parts needed for the daily goal<select data-set="goalEnglish">${[1, 2, 3, 4, 5, 6].map((n) => `<option ${st.goalEnglish === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>English parts needed for the daily goal<select data-set="goalEnglish">${[1, 2, 3, 4].map((n) => `<option ${st.goalEnglish === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label>Mystery box every … school days in a row<select data-set="boxEvery">${[3, 5, 7, 10].map((n) => `<option ${st.boxEvery === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label>Paid arcade wins per game per day<select data-set="arcadeDaily">${[0, 1, 2, 3, 5].map((n) => `<option ${st.arcadeDaily === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label>Price of a streak freeze in the shop<select data-set="freezeCost">${[100, 150, 250, 400].map((n) => `<option ${st.freezeCost === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -506,7 +527,7 @@
         const pin = m.querySelector('#kpin').value.trim();
         if (pin && !/^\d{4}$/.test(pin)) { m.querySelector('#kpin').focus(); return; }
         const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const k = Object.assign(newKid(name, 'P3', col, pin), { _id: id, challenge: Number(m.querySelector('#kchal').value) });
+        const k = Object.assign(newKid(name, 'P2', col, pin), { _id: id, challenge: Number(m.querySelector('#kchal').value) });
         S.kids.push(k);
         Store.save(kidPath(id), stripId(k), 0);
         closeModal(); render();
@@ -550,13 +571,19 @@
       return enterKid(d.kid);
     }
     if (d.run) return go('run', { key: d.run, i: null });
-    if (d.q !== undefined && S.view === 'run') { S.arg.i = +d.q; render(); return; }
+    if (d.q !== undefined && S.view === 'run') { S.arg.i = +d.q; S.arg.sel = null; render(); return; }
+    if (d.pick !== undefined && S.view === 'run') { S.arg.sel = +d.pick; render(); return; }
+    if (t.id === 'mcqsubmit' && S.view === 'run') { const v = S.arg.sel; S.arg.sel = null; if (v != null) submit(v, v); return; }
     if (d.opt !== undefined) return submit(+d.opt, S.view === 'run' ? +d.opt : d.opt);
     if (d.game) return go('game', d.game);
     if (d.tool) { S.cityTool.mode = d.tool; if (d.tool !== 'build') S.cityTool.item = null; return rerenderCity(); }
     if (d.cat) { S.cityTool.cat = d.cat; return rerenderCity(); }
-    if (d.item) { S.cityTool.item = d.item; S.cityTool.mode = 'build'; return rerenderCity(); }
+    if (d.item) { if (S.cityTool.item !== d.item) S.cityTool.rot = 0; S.cityTool.item = d.item; S.cityTool.mode = 'build'; return rerenderCity(); }
     if (d.ptab) { S.ptab = d.ptab; return render(); }
+    if (d.sellv && S.view === 'city') { const v = S.kid.city.vehicles || [], j = v.lastIndexOf(d.sellv); if (j >= 0) { v.splice(j, 1); S.kid.coins += Math.floor(City.BY[d.sellv].cost / 2); saveKid(); } return rerenderCity(); }
+    if (d.act === 'rotate') { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 4; rerenderCity(); return; }
+    if (d.agame) { const a = (S.settings.arcadeGames || []).slice(), j = a.indexOf(d.agame); if (j >= 0) a.splice(j, 1); else a.push(d.agame); S.settings.arcadeGames = a; saveSettings(); return render(); }
+    if (d.act === 'agameclear') { S.settings.arcadeGames = []; saveSettings(); return render(); }
     if (d.pkid) { S.pkid = d.pkid; return render(); }
     if (d.cal) { const b = U.parseDk(S.calMonth || today().slice(0, 7) + '-01'); b.setMonth(b.getMonth() + +d.cal); S.calMonth = dk(b); return render(); }
     if (d.fz) { const k = S.kids.find((x) => x._id === S.pkid); const i = k.frozenDays.indexOf(d.fz); if (i >= 0) k.frozenDays.splice(i, 1); else k.frozenDays.push(d.fz); k.frozenDays.sort(); saveOtherKid(k); return render(); }
@@ -661,6 +688,7 @@
     const f = screens[S.view] || screens.login;
     if (!['login', 'parent', 'signin', 'setup'].includes(S.view) && !S.kid) { S.view = 'login'; }
     $app.innerHTML = (screens[S.view] || f)();
+    if (City.liveAll) City.liveAll();
     if (S.view === 'run') { const inp = document.getElementById('ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true }); }
   }
 
@@ -679,7 +707,7 @@
       if (!S.kids.length) {
         const u = Store.auth.currentUser;
         const name = S.pendingName || (u && u.displayName) || ((u && u.email) || 'Player').split('@')[0];
-        const k = Object.assign(newKid(name, 'P3', COLORS[Math.floor(Math.random() * COLORS.length)], ''), { _id: 'me' });
+        const k = Object.assign(newKid(name, 'P2', COLORS[Math.floor(Math.random() * COLORS.length)], ''), { _id: 'me' });
         S.kids = [k];
         Store.save(kidPath('me'), stripId(k), 0); await Store.flushAll();
       }

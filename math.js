@@ -373,7 +373,7 @@
   function topicsFor(plan, level, date) {
     const w = U.weekday(date);
     const p = plan && plan[w] && plan[w].length ? plan[w] : null;
-    if (p) return p.filter((t) => T[t]);
+    if (p) return p.filter((t) => T[t] && (level === 'P3' || t !== 'mul3'));
     const d = DEFAULT_PLAN[level] || DEFAULT_PLAN.P2;
     if (d[w]) return d[w];
     // Weekends: practise a mix.
