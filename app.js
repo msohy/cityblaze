@@ -37,7 +37,7 @@
   }
   const kidPath = (id) => 'kids/' + id;
   const dayPath = (id, d) => 'kids/' + id + '/days/' + d;
-  function saveKid() { if (S.kid) Store.save(kidPath(S.kid._id), stripId(S.kid)); }
+  function saveKid() { if (S.kid && !S.kid.__sandbox) Store.save(kidPath(S.kid._id), stripId(S.kid)); }
   function saveDay() { if (S.kid && S.day) Store.save(dayPath(S.kid._id, S.day._date), stripId(S.day, '_date')); }
   function saveSettings() { Store.save('family/settings', S.settings, 200); }
   function stripId(o, extra) { const c = Object.assign({}, o); delete c._id; if (extra) delete c[extra]; return c; }
@@ -71,6 +71,7 @@
     return used;
   }
 
+  const chM = (k) => k.chMath || k.challenge || 2, chE = (k) => k.chEng || k.challenge || 2;
   // ---------- day set ----------
   async function loadDay(k) {
     const d = today();
@@ -80,10 +81,10 @@
     day._date = d;
     if (!day.math) {
       const topics = MathQ.topicsFor(k.plan, k.level, d);
-      const set = MathQ.dailySet(k._id + '|' + d, k.level, topics, k.challenge);
+      const set = MathQ.dailySet(k._id + '|' + d, k.level, topics, chM(k));
       day.math = { topics, parts: { mcq: { qs: set.mcq, st: [] }, short: { qs: set.short, st: [] }, word: { qs: set.word, st: [] } } };
     }
-    for (const c of English.COMPONENTS) if (!day.eng[c.id]) { const sec = English.builtinSection(c.id, k._id, d, k.challenge); day.eng[c.id] = Object.assign(sec, { st: [] }); }
+    for (const c of English.COMPONENTS) if (!day.eng[c.id]) { const sec = English.builtinSection(c.id, k._id, d, chE(k)); day.eng[c.id] = Object.assign(sec, { st: [] }); }
     S.day = day;
     saveDay();
   }
@@ -102,7 +103,7 @@
     const note = document.getElementById('freshnote');
     if (note) note.textContent = 'Getting fresh questions from Claude…';
     try {
-      const json = await English.generateWithClaude(S.kid.level, S.day._date, '', S.kid.challenge);
+      const json = await English.generateWithClaude(S.kid.level, S.day._date, '', chE(S.kid));
       if (!json) throw new Error('none');
       const fresh = English.fromClaude(json, S.kid._id, S.day._date);
       let n = 0;
@@ -168,6 +169,7 @@
 
   // ---------- navigation ----------
   function go(view, arg) {
+    if (S.kid && S.kid.__sandbox && view !== 'city') { const p = S.sandboxPrev || {}; S.kid = p.kid || null; S.day = p.day || null; S.sandboxPrev = null; if (view !== 'parent') view = 'parent'; }
     S.exitHooks.forEach((f) => { try { f(); } catch (e) { } }); S.exitHooks = [];
     S.view = view; S.arg = arg; render(); window.scrollTo(0, 0);
     try { sessionStorage.setItem('p23view', JSON.stringify({ view, arg, kid: S.kid && S.kid._id })); } catch (e) { }
@@ -177,7 +179,7 @@
     const k = S.kid, s = streak(k);
     return `<header class="top"><div class="wrap">
       <button class="brand" data-go="home">${cityLogo()} City Blaze</button><span class="spacer"></span>
-      <span class="pill" title="Points">${coinSvg()} ${k.coins}</span>
+      <span class="pill" title="Points">${coinSvg()} ${k.__sandbox ? 'Free' : k.coins}</span>
       <span class="pill" title="Streak">${flameSvg(20, s > 0)} ${s}</span>
       <span class="pill" title="Streak freezes">${iceSvg()} ${k.freezes}</span>
       <button class="pill" data-go="boxes" title="Mystery boxes">${giftSvg(22)} ${k.boxes}</button>
@@ -313,8 +315,8 @@
     const sel = T.item ? City.BY[T.item] : null;
     const inv = k.inventory || {};
     const expandCost = 300 + (k.city.w - 12) * 150;
-    return topBar() + `<main class="wrap page"><button class="back" data-go="home">← Home</button>
-      <div class="row"><h1 style="margin:0">${esc(k.name)}'s city</h1><span class="spacer"></span><span class="stat">${st.pop}<span>people</span></span><span class="stat">${st.fun}<span>fun</span></span></div>
+    return topBar() + `<main class="wrap page">${k.__sandbox ? `<button class="back" data-go="parent">← Back to the parent area</button><div class="banner" style="background:var(--sun);color:#1d2b4f;border-radius:14px;padding:10px 14px;font-weight:800;margin:8px 0">Test city: everything in the shop is free here, and nothing is saved. Your child's city is not changed.</div>` : '<button class="back" data-go="home">← Home</button>'}
+      <div class="row"><h1 style="margin:0">${k.__sandbox ? 'Test' : esc(k.name) + "'s"} city</h1><span class="spacer"></span><span class="stat">${st.pop}<span>people</span></span><span class="stat">${st.fun}<span>fun</span></span></div>
       <div class="cityedit"><section><div class="tools">
         <button class="chip ${T.mode === 'look' ? 'on' : ''}" data-tool="look">Look</button>
         <button class="chip ${T.mode === 'build' ? 'on' : ''}" data-tool="build">Build</button>
@@ -427,7 +429,7 @@
   // ---------- parent area ----------
   S.ptab = 'kids'; S.pkid = null;
   screens.parent = () => {
-    const tabs = [['kids', 'Children'], ['topics', 'Math topics'], ['freeze', 'Freeze days'], ['progress', 'Progress'], ['arcade', 'Arcade games'], ['settings', 'Settings']];
+    const tabs = [['kids', 'Children'], ['topics', 'Math topics'], ['freeze', 'Freeze days'], ['progress', 'Progress'], ['arcade', 'Arcade games'], ['trycity', 'Try the city'], ['settings', 'Settings']];
     const kids = S.kids.slice().sort((a, b) => (a.created || '').localeCompare(b.created || ''));
     if (!S.pkid || !kids.find((k) => k._id === S.pkid)) S.pkid = kids[0] && kids[0]._id;
     const pk = kids.find((k) => k._id === S.pkid);
@@ -437,10 +439,13 @@
       body = `<div class="grid">${kids.map((k) => `<div class="card"><div class="row">${avatar(k, 48)}<h3 style="margin:0">${esc(k.name)}</h3></div>
         <div class="formgrid" style="margin-top:10px">
           <label>Name<input data-kf="name" data-id="${esc(k._id)}" value="${esc(k.name)}" maxlength="20"></label>
-          <label>Challenge level<select data-kf="challenge" data-id="${esc(k._id)}">${[[1, 'Standard'], [2, 'Challenging (exam style)'], [3, 'Advanced (top of class / GEP style)']].map(([v, n]) => `<option value="${v}" ${(k.challenge || 2) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label>Math difficulty<select data-kf="chMath" data-id="${esc(k._id)}">${[[1, 'Standard (school level)'], [2, 'Challenging (exam style)'], [3, 'Advanced (top of class)']].map(([v, n]) => `<option value="${v}" ${chM(k) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label>English difficulty<select data-kf="chEng" data-id="${esc(k._id)}">${[[1, 'Standard (school level)'], [2, 'Challenging (exam style)'], [3, 'Advanced (top of class)']].map(([v, n]) => `<option value="${v}" ${chE(k) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <p class="hint" style="margin:0">New difficulty starts with tomorrow's questions. <button class="btn ghost" data-redolevel="${esc(k._id)}" style="min-height:0;padding:4px 10px;font-size:14px">Use it for today's questions now</button></p>
           ${Store.mode === 'firebase' ? '' : `<label>Login PIN (4 digits, leave empty for none)<input data-kf="pin" data-id="${esc(k._id)}" value="${esc(k.pin || '')}" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label>`}
           <p>${coinSvg()} ${k.coins} points · ${iceSvg()} ${k.freezes} freezes · ${giftSvg(18)} ${k.boxes} boxes</p>
-          <div class="row"><button class="btn ghost" data-give="coins:${esc(k._id)}">Give 100 points</button><button class="btn ghost" data-give="freeze:${esc(k._id)}">Give a freeze</button><button class="btn ghost" data-give="box:${esc(k._id)}">Give a box</button></div>
+          <div class="row"><input type="number" id="givepts-${esc(k._id)}" value="100" step="10" style="width:110px" aria-label="Points to give"><button class="btn" data-give="pts:${esc(k._id)}">Give points</button><span class="hint">(use a minus number, like -50, to take points away)</span></div>
+          <div class="row"><button class="btn ghost" data-give="freeze:${esc(k._id)}">Give a freeze</button><button class="btn ghost" data-give="box:${esc(k._id)}">Give a box</button></div>
           ${Store.mode === 'firebase' ? '' : `<button class="btn ghost" data-delkid="${esc(k._id)}" style="color:var(--bad)">Delete ${esc(k.name)}</button>`}</div></div>`).join('')}
         ${Store.mode === 'firebase' ? '' : '<button class="card comp" data-act="addkid" style="place-content:center;text-align:center"><h3>+ Add a child</h3></button>'}</div>`;
     } else if (!pk) {
@@ -462,6 +467,8 @@
       const days = Array.from({ length: 14 }, (_, i) => addDays(today(), -i));
       body = kidPick + `<div class="row" style="gap:24px;margin-bottom:12px"><div><div class="stat" style="font-size:28px">${streak(pk)}</div>school-day streak</div><div><div class="stat" style="font-size:28px">${pk.earned}</div>points earned in total</div><div><div class="stat" style="font-size:28px">${pk.doneDays.length}</div>daily goals met</div></div>
         <table><thead><tr><th>Day</th><th>Points</th><th>Goal</th></tr></thead><tbody>${days.map((d) => `<tr><td>${DAYS[weekday(d)]} ${d.slice(8)}/${d.slice(5, 7)}</td><td>${(pk.history || {})[d] || 0}</td><td>${isDone(pk, d) ? 'Done' : isFrozen(pk, d) ? 'Frozen' : isWeekend(d) ? 'Weekend' : d === today() ? 'In progress' : 'Missed'}</td></tr>`).join('')}</tbody></table>`;
+    } else if (S.ptab === 'trycity') {
+      body = `<p class="note">Try building a city with every shop item, vehicle and special building for free. It's a test city just for you: nothing is saved, and your child's city and points are not changed.</p><button class="btn sun big" data-act="sandbox">Open the test city</button>`;
     } else if (S.ptab === 'arcade') {
       const ch = S.settings.arcadeGames || [];
       const zone = (z, n) => `<h3 style="margin-top:14px">${n}</h3><div class="topics">${Arcade.GAMES.filter((g) => g.zone === z).map((g) => `<button class="chip ${ch.includes(g.id) ? 'on' : ''}" data-agame="${g.id}">${esc(g.name)}</button>`).join('')}</div>`;
@@ -509,7 +516,7 @@
       m.querySelector('#tpsave').onclick = () => {
         if (!picked.length) return;
         if (m.querySelector('#tpweek').checked) { k.plan = k.plan || {}; k.plan[weekday(today())] = picked.slice(); saveKid(); }
-        const set = MathQ.dailySet(k._id + '|' + today() + '|' + Date.now(), k.level, picked, k.challenge);
+        const set = MathQ.dailySet(k._id + '|' + today() + '|' + Date.now(), k.level, picked, chM(k));
         S.day.math = { topics: picked.slice(), parts: { mcq: { qs: set.mcq, st: [] }, short: { qs: set.short, st: [] }, word: { qs: set.word, st: [] } } };
         saveDay(); closeModal(); render();
       };
@@ -531,7 +538,7 @@
         const pin = m.querySelector('#kpin').value.trim();
         if (pin && !/^\d{4}$/.test(pin)) { m.querySelector('#kpin').focus(); return; }
         const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const k = Object.assign(newKid(name, 'P2', col, pin), { _id: id, challenge: Number(m.querySelector('#kchal').value) });
+        const k = Object.assign(newKid(name, 'P2', col, pin), { _id: id, challenge: Number(m.querySelector('#kchal').value), chMath: Number(m.querySelector('#kchal').value), chEng: Number(m.querySelector('#kchal').value) });
         S.kids.push(k);
         Store.save(kidPath(id), stripId(k), 0);
         closeModal(); render();
@@ -600,8 +607,27 @@
     }
     if (d.give) {
       const [what, id] = d.give.split(':'); const k = fixKid(S.kids.find((x) => x._id === id));
+      if (what === 'pts') {
+        const n = Math.round(Number((document.getElementById('givepts-' + id) || {}).value) || 0);
+        if (!n) return; k.coins = Math.max(0, k.coins + n); if (n > 0) k.earned += n;
+        saveOtherKid(k); render(); return showModal(`<h2>Done</h2><p>${esc(k.name)} now has <b>${k.coins} points</b>.</p><button class="btn" data-close>OK</button>`);
+      }
       if (what === 'coins') k.coins += 100; if (what === 'freeze') k.freezes++; if (what === 'box') k.boxes++;
       saveOtherKid(k); return render();
+    }
+    if (d.redolevel) {
+      const k = fixKid(S.kids.find((x) => x._id === d.redolevel)), dd = (await Store.get(dayPath(k._id, today()))) || { eng: {}, points: 0 };
+      const untouched = (sec) => !sec || !(sec.st || []).some(Boolean);
+      let n = 0;
+      if (!dd.math || ['mcq', 'short', 'word'].every((p) => untouched(dd.math.parts[p]))) {
+        const topics = dd.math ? dd.math.topics : MathQ.topicsFor(k.plan, k.level, today()), set = MathQ.dailySet(k._id + '|' + today() + '|' + Date.now(), k.level, topics, chM(k));
+        dd.math = { topics, parts: { mcq: { qs: set.mcq, st: [] }, short: { qs: set.short, st: [] }, word: { qs: set.word, st: [] } } }; n++;
+      }
+      dd.eng = dd.eng || {};
+      for (const c of English.COMPONENTS) if (untouched(dd.eng[c.id])) { dd.eng[c.id] = Object.assign(English.builtinSection(c.id, k._id + '|' + Date.now(), today(), chE(k)), { st: [] }); n++; }
+      await Store.save(dayPath(k._id, today()), dd, 0);
+      if (S.kid && S.kid._id === k._id) { S.day = Object.assign(dd, { _date: today() }); }
+      return showModal(`<h2>Done</h2><p>${n ? `${n} of ${esc(k.name)}'s parts for today now use the new difficulty.` : 'Nothing changed.'} Parts your child has already started stay as they are.</p><button class="btn" data-close>OK</button>`);
     }
     if (d.delkid) {
       const k = S.kids.find((x) => x._id === d.delkid);
@@ -623,12 +649,19 @@
         if (S.kid.coins < cost) return flash(`You need ${cost} points to get more land.`);
         S.kid.coins -= cost; S.kid.city = City.expand(S.kid.city); saveKid(); return rerenderCity();
       }
+      case 'sandbox': {
+        const fake = Object.assign(newKid('Test', 'P2', COLORS[0], ''), { _id: '__sandbox', __sandbox: true, coins: 9999999, freezes: 0 });
+        fake.city = City.newCity(); fake.city = City.expand(City.expand(fake.city));
+        for (const id of City.SPECIALS) fake.inventory[id] = 999;
+        S.sandboxPrev = { kid: S.kid, day: S.day }; S.kid = fake; S.cityTool = { mode: 'build', item: null, cat: 'homes' };
+        return go('city');
+      }
       case 'resetplan': { const k = S.kids.find((x) => x._id === S.pkid); k.plan = {}; saveOtherKid(k); return render(); }
       case 'redotoday': {
         const k = fixKid(S.kids.find((x) => x._id === S.pkid));
         const dd = await Store.get(dayPath(k._id, today())) || { eng: {}, points: 0 };
         const topics = MathQ.topicsFor(k.plan, k.level, today());
-        const set = MathQ.dailySet(k._id + '|' + today() + '|' + Date.now(), k.level, topics, k.challenge);
+        const set = MathQ.dailySet(k._id + '|' + today() + '|' + Date.now(), k.level, topics, chM(k));
         dd.math = { topics, parts: { mcq: { qs: set.mcq, st: [] }, short: { qs: set.short, st: [] }, word: { qs: set.word, st: [] } } };
         Store.save(dayPath(k._id, today()), dd, 0);
         return showModal(`<h2>Done</h2><p>${esc(k.name)}'s Math for today now uses: ${topics.map((x) => esc(MathQ.T[x].name)).join(', ')}.</p><button class="btn" data-close>OK</button>`);
@@ -673,7 +706,7 @@
     if (d.kf) {
       const k = fixKid(S.kids.find((x) => x._id === d.id));
       if (d.kf === 'pin' && t.value && !/^\d{4}$/.test(t.value)) { t.value = k.pin || ''; return; }
-      k[d.kf] = d.kf === 'name' ? (t.value.trim() || k.name) : d.kf === 'challenge' ? Number(t.value) : t.value;
+      k[d.kf] = d.kf === 'name' ? (t.value.trim() || k.name) : ['challenge', 'chMath', 'chEng'].includes(d.kf) ? Number(t.value) : t.value;
       saveOtherKid(k); render();
     }
     if (d.set) { S.settings[d.set] = t.type === 'checkbox' ? t.checked : Number(t.value); saveSettings(); }
