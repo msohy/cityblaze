@@ -185,7 +185,7 @@
   function place(city, id, i, r) {
     if (!fits(city, id, i, r)) return false;
     const x0 = i % city.w, y0 = Math.floor(i / city.w), c = rotCells(id, r), [ax, ay] = c[0];
-    for (const [dx, dy] of c) city.tiles[(y0 + dy) * city.w + x0 + dx] = dx === ax && dy === ay ? (r && id !== 'road' ? `${id}|${r % 4}` : id) : `@${ax - dx},${ay - dy}`;
+    for (const [dx, dy] of c) city.tiles[(y0 + dy) * city.w + x0 + dx] = dx === ax && dy === ay ? (r ? `${id}|${r % 4}` : id) : `@${ax - dx},${ay - dy}`;
     return true;
   }
   function removeAt(city, i) {

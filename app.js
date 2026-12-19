@@ -169,6 +169,7 @@
 
   // ---------- navigation ----------
   function go(view, arg) {
+    if (S.cityTool && S.cityTool.moving && view !== 'city') putBack();
     if (S.kid && S.kid.__sandbox && view !== 'city') { const p = S.sandboxPrev || {}; S.kid = p.kid || null; S.day = p.day || null; S.sandboxPrev = null; if (view !== 'parent') view = 'parent'; }
     S.exitHooks.forEach((f) => { try { f(); } catch (e) { } }); S.exitHooks = [];
     S.view = view; S.arg = arg; render(); window.scrollTo(0, 0);
@@ -320,11 +321,13 @@
       <div class="cityedit"><section><div class="tools">
         <button class="chip ${T.mode === 'look' ? 'on' : ''}" data-tool="look">Look</button>
         <button class="chip ${T.mode === 'build' ? 'on' : ''}" data-tool="build">Build</button>
-        <button class="chip ${T.mode === 'remove' ? 'on' : ''}" data-tool="remove">Remove (get half back)</button>
-        ${T.mode === 'build' && sel && !sel.vehicle && sel.id !== 'road' ? `<button class="chip on" data-act="rotate" title="Turn the building (or press R)">↻ Turn it (${T.rot ? 'turned' : 'normal'})</button>` : ''}
+        <button class="chip ${T.mode === 'move' ? 'on' : ''}" data-tool="move">Move</button>
+        <button class="chip ${T.mode === 'remove' ? 'on' : ''}" data-tool="remove">Remove (get all points back)</button>
+        ${T.moving ? '<button class="chip" data-act="putback">Put it back</button>' : ''}
+        ${(T.mode === 'build' && sel && !sel.vehicle) || (T.mode === 'move' && T.moving) ? `<button class="chip on" data-act="rotate" title="Turn the building (or press R)">↻ Turn it (${T.rot ? 'turned' : 'normal'})</button>` : ''}
         <span class="spacer"></span><button class="chip" data-act="expand">Bigger land · ${expandCost} pts</button></div>
         <div class="map" id="map">${City.citySvg(k.city, { grid: T.mode !== 'look' })}</div>
-        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel && sel.vehicle ? `Tap anywhere on the map to buy a ${esc(sel.name.toLowerCase())} for ${sel.cost} points. It will drive around your city, and on your roads once you build them.` : T.mode === 'build' && sel ? `Tap the square for the building's back corner (the top point of the diamond) to build: ${esc(sel.name)}${City.shapeOf(sel.id).length > 1 ? ` (${City.shapeOf(sel.id).length} squares)` : ''}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'remove' ? 'Tap a building to remove it.' : 'Pick something from the shop, then tap the map.'}</p></section>
+        <p class="selinfo" id="selinfo">${T.mode === 'build' && sel && sel.vehicle ? `Tap anywhere on the map to buy a ${esc(sel.name.toLowerCase())} for ${sel.cost} points. It will drive around your city, and on your roads once you build them.` : T.mode === 'build' && sel ? `Tap the square for the building's back corner (the top point of the diamond) to build: ${esc(sel.name)}${City.shapeOf(sel.id).length > 1 ? ` (${City.shapeOf(sel.id).length} squares)` : ''}${sel.cat === 'special' ? ` (you have ${inv[sel.id] || 0})` : ` · ${sel.cost} points`}` : T.mode === 'move' ? (T.moving ? `Tap where to put the ${esc(City.BY[T.moving.id].name.toLowerCase())} (its back corner). Use ↻ to turn it, or Put it back.` : 'Tap a building or road to pick it up.') : T.mode === 'remove' ? 'Tap a building to remove it. You get all its points back.' : 'Pick something from the shop, then tap the map.'}</p></section>
       <aside class="shop"><h3>Shop</h3><div class="cats">${City.CATS.map(([id, n]) => `<button class="chip ${T.cat === id ? 'on' : ''}" data-cat="${id}">${n}</button>`).join('')}</div>
         ${T.cat === 'special' ? '<p class="hint">Special buildings come from mystery boxes.</p>' : ''}
         ${T.cat === 'vehicles' ? `<p class="hint">Vehicles drive around your city by themselves. Build roads and they will drive on them.</p>${(k.city.vehicles || []).length ? `<div class="topics">${[...new Set(k.city.vehicles)].map((v) => `<button class="chip" data-sellv="${v}">Sell a ${esc(City.BY[v].name.toLowerCase())} (you have ${k.city.vehicles.filter((x) => x === v).length})</button>`).join('')}</div>` : ''}` : ''}
@@ -344,31 +347,42 @@
       saveKid(); rerenderCity(); flash(`Your ${it.name.toLowerCase()} is on its way!`); return;
     }
     if (T.mode === 'build' && T.item) {
-      const it = City.BY[T.item], n = City.shapeOf(it.id).length, rot = it.id === 'road' ? 0 : T.rot || 0;
+      const it = City.BY[T.item], n = City.shapeOf(it.id).length, rot = T.rot || 0;
       if (!City.fits(k.city, it.id, i, rot)) return flash(n > 1 ? `${it.name} needs ${n} empty squares in this shape. Tap where its back (top) corner should go.` : 'That square is taken. Pick an empty one.');
       if (it.cat === 'special') { if (!(k.inventory[it.id] > 0)) return flash('You have none of these left.'); k.inventory[it.id]--; }
       else { if (k.coins < it.cost) return flash('Not enough points yet. Answer more questions!'); k.coins -= it.cost; }
       City.place(k.city, it.id, i, rot); saveKid(); rerenderCity();
       if (it.cat === 'special' && !(k.inventory[it.id] > 0)) { T.item = null; rerenderCity(); }
+    } else if (T.mode === 'move' && T.moving) {
+      const m = T.moving, rot = T.rot || 0;
+      if (!City.fits(k.city, m.id, i, rot)) return flash(`The ${City.BY[m.id].name.toLowerCase()} doesn't fit there. Try another spot, turn it with ↻, or tap Put it back.`);
+      City.place(k.city, m.id, i, rot); T.moving = null; saveKid(); rerenderCity(); flash('Moved!');
+    } else if (T.mode === 'move' && cur) {
+      const id = City.baseId(cur); if (!City.BY[id]) return;
+      T.moving = { id, rot: City.rotOf(cur) % 2, from: a }; T.rot = T.moving.rot; City.removeAt(k.city, i); rerenderCity();
     } else if (T.mode === 'remove' && cur) {
       const id = City.removeAt(k.city, i), it = City.BY[id];
-      if (it) { if (it.cat === 'special') k.inventory[it.id] = (k.inventory[it.id] || 0) + 1; else k.coins += Math.floor(it.cost / 2); }
+      if (it) { if (it.cat === 'special') k.inventory[it.id] = (k.inventory[it.id] || 0) + 1; else k.coins += it.cost; }
       saveKid(); rerenderCity();
     } else if (cur && City.BY[City.baseId(cur)]) flash(City.BY[City.baseId(cur)].name);
   }
   // Show where the chosen building would go.
   function cityGhost(e) {
-    const T = S.cityTool; if (S.view !== 'city' || T.mode !== 'build' || !T.item) return;
+    const T = S.cityTool, gid = T.mode === 'move' && T.moving ? T.moving.id : T.mode === 'build' ? T.item : null; if (S.view !== 'city' || !gid) return;
     const cell = e.target.closest && e.target.closest('.cell'); const g = document.getElementById('ghost'); if (!g) return;
     if (!cell) { g.innerHTML = ''; g.__last = ''; return; }
-    if (City.BY[T.item].vehicle) { g.innerHTML = ''; return; }
-    const k = S.kid, i = +cell.dataset.i, rot = T.item === 'road' ? 0 : T.rot || 0;
-    if (g.__last === T.item + i + rot) return; g.__last = T.item + i + rot;
-    g.innerHTML = City.ghost(k.city, T.item, i, rot);
+    if (City.BY[gid].vehicle) { g.innerHTML = ''; return; }
+    const k = S.kid, i = +cell.dataset.i, rot = T.rot || 0;
+    if (g.__last === gid + i + rot) return; g.__last = gid + i + rot;
+    g.innerHTML = City.ghost(k.city, gid, i, rot);
   }
   $app.addEventListener('pointermove', cityGhost);
-  document.addEventListener('keydown', (e) => { if (S.view === 'city' && (e.key === 'r' || e.key === 'R') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && S.cityTool.item) { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 2; rerenderCity(); } });
+  document.addEventListener('keydown', (e) => { if (S.view === 'city' && (e.key === 'r' || e.key === 'R') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && (S.cityTool.item || S.cityTool.moving)) { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 2; rerenderCity(); } });
   $app.addEventListener('pointerleave', () => { const g = document.getElementById('ghost'); if (g) { g.innerHTML = ''; g.__last = ''; } });
+  function putBack() {
+    const T = S.cityTool, m = T.moving; if (!m || !S.kid) return; T.moving = null;
+    if (!City.place(S.kid.city, m.id, m.from, m.rot)) { const it = City.BY[m.id]; if (it.cat === 'special') S.kid.inventory[m.id] = (S.kid.inventory[m.id] || 0) + 1; else S.kid.coins += it.cost; }
+  }
   function flash(t) { const el = document.getElementById('selinfo'); if (el) el.textContent = t; }
   function rerenderCity() { const sx = (document.getElementById('map') || {}).scrollLeft; render(); const m = document.getElementById('map'); if (m && sx) m.scrollLeft = sx; }
 
@@ -587,11 +601,13 @@
     if (t.id === 'mcqsubmit' && S.view === 'run') { const v = S.arg.sel; S.arg.sel = null; if (v != null) submit(v, v); return; }
     if (d.opt !== undefined) return submit(+d.opt, S.view === 'run' ? +d.opt : d.opt);
     if (d.game) return go('game', d.game);
-    if (d.tool) { S.cityTool.mode = d.tool; if (d.tool !== 'build') S.cityTool.item = null; return rerenderCity(); }
+    if (d.tool) { if (S.cityTool.moving) putBack(); S.cityTool.mode = d.tool; if (d.tool !== 'build') S.cityTool.item = null; return rerenderCity(); }
     if (d.cat) { S.cityTool.cat = d.cat; return rerenderCity(); }
+    if (d.item && S.cityTool.moving) putBack();
     if (d.item) { if (S.cityTool.item !== d.item) S.cityTool.rot = 0; S.cityTool.item = d.item; S.cityTool.mode = 'build'; return rerenderCity(); }
     if (d.ptab) { S.ptab = d.ptab; return render(); }
-    if (d.sellv && S.view === 'city') { const v = S.kid.city.vehicles || [], j = v.lastIndexOf(d.sellv); if (j >= 0) { v.splice(j, 1); S.kid.coins += Math.floor(City.BY[d.sellv].cost / 2); saveKid(); } return rerenderCity(); }
+    if (d.sellv && S.view === 'city') { const v = S.kid.city.vehicles || [], j = v.lastIndexOf(d.sellv); if (j >= 0) { v.splice(j, 1); S.kid.coins += City.BY[d.sellv].cost; saveKid(); } return rerenderCity(); }
+    if (d.act === 'putback') { putBack(); return rerenderCity(); }
     if (d.act === 'rotate') { S.cityTool.rot = ((S.cityTool.rot || 0) + 1) % 2; rerenderCity(); return; }
     if (d.agame) { const a = (S.settings.arcadeGames || []).slice(), j = a.indexOf(d.agame); if (j >= 0) a.splice(j, 1); else a.push(d.agame); S.settings.arcadeGames = a; saveSettings(); return render(); }
     if (d.act === 'agameclear') { S.settings.arcadeGames = []; saveSettings(); return render(); }

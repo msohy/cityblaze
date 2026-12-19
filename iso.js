@@ -310,7 +310,7 @@ C.ghost = function (city, id, i, rot) {
   const ok = C.fits(city, id, i, rot), x0 = i % city.w, y0 = Math.floor(i / city.w);
   const cells = C.rotCells(id, rot).map(([a, d]) => [x0 + a, y0 + d]).filter(([x, y]) => x < city.w && y < city.h);
   const tiles = cells.map(([x, y]) => diamond(x, y, `fill="${ok ? 'rgba(43,182,115,.55)' : 'rgba(226,75,75,.5)'}" stroke="#fff" stroke-width="2"`)).join('');
-  return tiles + (ok && !(C.BY[id] && C.BY[id].vehicle) ? `<g opacity=".75">${id === 'road' ? roadIso(x0, y0, new Set()) : drawB(id, x0, y0, rot)}</g>` : '');
+  return tiles + (ok && !(C.BY[id] && C.BY[id].vehicle) ? `<g opacity=".75">${id === 'road' ? roadIso(x0, y0, new Set(), rot % 2) : drawB(id, x0, y0, rot)}</g>` : '');
 };
 
 let cidN = 0; const CID = new WeakMap(), REG = new Map();
@@ -323,11 +323,11 @@ C.citySvg = function (city, opts) {
   for (let c = 0; c < w; c++) sides += faceL(c, c + 1, h, -16, 0, '#b8865a') + faceL(c, c + 1, h, -16, -12, '#9c6f47');
   for (let r = 0; r < h; r++) sides += faceR(w, r, r + 1, -16, 0, '#9c6f47') + faceR(w, r, r + 1, -16, -12, '#86603d');
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) land += flat(c, r, 1, 1, 0, (c + r) % 2 ? '#8fd16b' : '#86c962', 'stroke="#ffffff" stroke-opacity=".3" stroke-width="1"');
-  const rset = new Set(); tiles.forEach((t, i) => { if (t === 'road') rset.add((i % w) + ',' + Math.floor(i / w)); });
-  rset.forEach((k) => { const [c, r] = k.split(',').map(Number); ground += roadIso(c, r, rset, 0); });
+  const rset = new Set(); tiles.forEach((t, i) => { if (C.baseId(t) === 'road') rset.add((i % w) + ',' + Math.floor(i / w)); });
+  rset.forEach((k) => { const [c, r] = k.split(',').map(Number); ground += roadIso(c, r, rset, C.rotOf(tiles[r * w + c]) % 2); });
   const objs = [];
   tiles.forEach((t, i) => {
-    if (!t || t[0] === '@' || t === 'road') return;
+    if (!t || t[0] === '@' || C.baseId(t) === 'road') return;
     const bid = C.baseId(t), rot = C.rotOf(t) % 2, c = i % w, r = Math.floor(i / w), [dw, dh] = dims(bid, rot);
     objs.push({ d: c + dw / 2 + r + dh / 2, s: `<g class="bld">${drawB(bid, c, r, rot)}</g>` });
   });
@@ -346,7 +346,7 @@ const rnd = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Ma
 function stateOf(city) {
   let st = STATE.get(city); if (!st) { st = { agents: [], key: '' }; STATE.set(city, st); }
   const roads = [], free = [];
-  city.tiles.forEach((t, i) => { const p = [i % city.w, Math.floor(i / city.w)]; if (t === 'road') roads.push(p); if (OPEN.has(t || '')) free.push(p); });
+  city.tiles.forEach((t, i) => { const p = [i % city.w, Math.floor(i / city.w)]; if (C.baseId(t) === 'road') roads.push(p); if (OPEN.has(C.baseId(t) || '')) free.push(p); });
   const rs = new Set(roads.map((p) => p.join(','))), fs = new Set(free.map((p) => p.join(',')));
   const st2 = C.stats(city), built = st2.built, nPeople = built ? Math.min(18, 3 + Math.floor(st2.pop / 6) + Math.floor(built / 3)) : 0;
   const air = city.tiles.findIndex((t) => C.baseId(t) === 'airport');
